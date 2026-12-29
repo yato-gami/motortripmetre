@@ -19,7 +19,19 @@
     #giris button, header button { padding: 8px 14px; cursor: pointer; }
     .gizli { display: none; }
     #hata { color: #ff6b6b; font-size: 13px; }
-    @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) {
+      body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      header { flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+      header .alt { order: 3; width: 100%; }
+      main { grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }
+      .kart { padding: 10px; }
+      .kart h3 { font-size: 11px; }
+      .deger { font-size: 26px; }
+      .alt { font-size: 11px; }
+      #harita { grid-column: 1 / -1; height: 52vh; min-height: 260px; }
+      #giris { margin: 40px 16px; }
+    }
+    @media (max-width: 380px) { main { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
