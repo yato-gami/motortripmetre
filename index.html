@@ -2,159 +2,1243 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yuki Telemetri</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0A">
+  <title>Yuki Hammer 125 • Telemetri</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #0f1115; color: #e8e8e8; }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: #171a21; }
-    main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
-    .kart { background: #171a21; border-radius: 10px; padding: 12px; }
-    .kart h3 { margin: 0 0 6px; font-size: 13px; color: #8a93a6; font-weight: 600; }
-    .deger { font-size: 34px; font-weight: 700; }
-    .alt { font-size: 12px; color: #8a93a6; }
-    #harita { grid-column: 1 / -1; height: 360px; border-radius: 10px; }
-    #giris { max-width: 320px; margin: 80px auto; background: #171a21; padding: 20px; border-radius: 10px; }
-    #giris input { width: 100%; padding: 8px; margin: 6px 0; box-sizing: border-box; }
-    #giris button, header button { padding: 8px 14px; cursor: pointer; }
-    .gizli { display: none; }
-    #hata { color: #ff6b6b; font-size: 13px; }
-    @media (max-width: 700px) {
-      body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-      header { flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
-      header .alt { order: 3; width: 100%; }
-      main { grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }
-      .kart { padding: 10px; }
-      .kart h3 { font-size: 11px; }
-      .deger { font-size: 26px; }
-      .alt { font-size: 11px; }
-      #harita { grid-column: 1 / -1; height: 52vh; min-height: 260px; }
-      #giris { margin: 40px 16px; }
+    :root {
+      --bg: #0A0A0A; --panel: #141414; --panel2: #1B1B1B; --border: #2B2B2B;
+      --text: #F2F2F2; --muted: #9A9A9A; --dim: #5C5C5C;
+      --red: #E0141E; --red-soft: #FF5A5F; --red-bright: #FF2D2D;
+      --cyan: #9AE6FF; --green: #3DDC97; --amber: #D6D6D6;
+      --mono: Consolas, "SFMono-Regular", Menlo, monospace;
+      --rakam: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
     }
-    @media (max-width: 380px) { main { grid-template-columns: 1fr; } }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: linear-gradient(180deg, #160708 0%, #0C0708 38%, #0A0A0A 100%) no-repeat fixed;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    }
+    .gizli { display: none !important; }
+
+    /* Giriş */
+    #giris { max-width: 360px; margin: 64px auto; padding: 22px 18px; border-radius: 14px;
+      background: var(--panel); border: 1px solid var(--border); }
+    #giris .marka { font-family: var(--rakam); font-size: 22px; font-weight: 700; letter-spacing: .8px; }
+    #giris .altyazi { margin: 4px 0 16px; font-size: 9.5px; letter-spacing: .5px; color: var(--muted);
+      max-width: none; white-space: normal; }
+    #giris input { width: 100%; padding: 11px 12px; margin: 5px 0; background: var(--panel2);
+      color: var(--text); border: 1px solid var(--border); border-radius: 9px; font-size: 15px; }
+    #giris input:focus { outline: none; border-color: var(--red); }
+    #giris button { width: 100%; margin-top: 10px; padding: 11px; border: 1px solid var(--red);
+      border-radius: 9px; background: rgba(224, 20, 30, .16); color: var(--red-soft);
+      font-weight: 700; letter-spacing: 1px; font-size: 12px; cursor: pointer; }
+    #giris button:disabled { opacity: .5; }
+    .hata { min-height: 16px; margin: 10px 0 0; font-size: 11.5px; color: var(--red-soft); }
+
+    /* Uygulama */
+    #uygulama { max-width: 480px; margin: 0 auto; padding: 8px 10px calc(16px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 8px; }
+    .ust { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
+    .baslik { font-family: var(--rakam); font-size: 16px; font-weight: 700; letter-spacing: .6px; line-height: 1.1; }
+    .altyazi { font-size: 8.6px; letter-spacing: .45px; color: var(--dim); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+    .ust-sag { display: flex; align-items: center; gap: 4px; flex: none; }
+    .pild { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel); font-size: 8px; font-weight: 700;
+      letter-spacing: .5px; white-space: nowrap; color: var(--muted); }
+    .pild i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; display: block; }
+    .pild.yesil { color: var(--green); border-color: rgba(61, 220, 151, .45); }
+    .pild.kirmizi { color: var(--red-soft); border-color: rgba(224, 20, 30, .55); }
+    .pild.sari { color: var(--amber); border-color: var(--border); }
+    .pild.buz { color: var(--cyan); border-color: rgba(154, 230, 255, .35); }
+    .cikis { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer;
+      display: grid; place-items: center; padding: 0; }
+
+    /* Kahraman: MOTOR | HIZ | YATIŞ */
+    .kahraman { display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, 1.08fr) minmax(0, 1fr);
+      gap: 4px; align-items: center; }
+    .kadran { position: relative; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; aspect-ratio: 200 / 224; overflow: hidden; }
+    .kadran svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .kadran .ov { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; line-height: 1.1; }
+    .k-ad { top: 32%; font-size: 8px; letter-spacing: 1.2px; font-weight: 600; color: var(--muted); }
+    .k-deger { top: 38.5%; font-family: var(--rakam); font-weight: 700;
+      font-size: clamp(22px, 6.8vw, 32px); color: var(--text); }
+    .k-birim { top: 61%; font-size: 8.5px; font-weight: 600; color: var(--muted); }
+    .k-alt { top: 77.5%; font-size: 8px; color: var(--red-soft); }
+    .k-birim.sag { color: var(--cyan); }
+    .k-birim.sol { color: var(--red-soft); }
+    .hiz-orta { display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-width: 0; padding: 2px 0; }
+    .hiz-deger { font-family: var(--rakam); font-weight: 700; font-size: clamp(44px, 14.5vw, 66px);
+      line-height: 1; height: clamp(46px, 15vw, 68px); display: flex; align-items: center;
+      justify-content: center; letter-spacing: -1px; color: var(--text); }
+    .hiz-deger.zayif { color: var(--dim); font-size: clamp(30px, 9vw, 42px); letter-spacing: 0; }
+    .hiz-birim { margin-top: 4px; font-size: 8.5px; letter-spacing: 2px; font-weight: 600; color: var(--muted); }
+    .hiz-durum { margin-top: 7px; font-family: var(--mono); font-size: 8.6px; letter-spacing: .2px;
+      color: var(--muted); text-align: center; line-height: 1.35; min-height: 22px; }
+
+    /* Kartlar */
+    .kart { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 11px; min-width: 0; }
+    .kart h3 { margin: 0; font-size: 9px; font-weight: 700; letter-spacing: .8px;
+      color: var(--muted); text-transform: uppercase; }
+    .kucuk { font-size: 8.5px; color: var(--dim); margin-top: 2px; display: block; line-height: 1.35; }
+
+    /* Harita */
+    .harita-kart { position: relative; padding: 0; overflow: hidden; height: clamp(250px, 42vh, 330px); }
+    #harita { position: absolute; inset: 0; background: var(--panel); }
+    .koyu-karo { filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.55); }
+    .leaflet-container { background: var(--panel) !important; font-family: "Segoe UI", sans-serif; }
+    .leaflet-control-attribution { background: rgba(10, 10, 10, .72) !important; color: var(--muted) !important;
+      font-size: 8px !important; }
+    .leaflet-control-attribution a { color: var(--muted) !important; }
+    .harita-rozet { position: absolute; left: 8px; top: 8px; z-index: 500; padding: 4px 8px; border-radius: 8px;
+      background: rgba(10, 10, 10, .78); border: 1px solid var(--border); font-family: var(--mono);
+      font-size: 9px; color: var(--muted); letter-spacing: .3px; backdrop-filter: blur(4px); }
+    .harita-rozet b { color: var(--red-soft); font-weight: 700; }
+    .harita-not { position: absolute; right: 8px; top: 8px; z-index: 500; padding: 4px 7px; border-radius: 8px;
+      background: rgba(10, 10, 10, .78); border: 1px solid var(--border); font-size: 8px; color: var(--muted); }
+
+    /* Üç özet kartı */
+    .uclu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .mini { position: relative; padding: 9px 8px 8px 10px; overflow: hidden; }
+    .mini::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px;
+      border-radius: 2px; background: var(--c, var(--red)); }
+    .mini h3 { font-size: 7.2px; letter-spacing: .45px; white-space: nowrap; }
+    .mini-deger { display: flex; align-items: baseline; gap: 3px; margin-top: 3px; min-width: 0; }
+    .mini-deger b { font-family: var(--rakam); font-size: clamp(19px, 5.8vw, 25px); font-weight: 700;
+      line-height: 1.05; color: var(--text); }
+    .mini-deger span { font-size: 7.8px; color: var(--muted); white-space: nowrap; }
+    .mini-alt { font-size: 7.6px; color: var(--muted); margin-top: 5px; line-height: 1.3; }
+    .mini-alt.soluk { color: var(--dim); margin-top: 2px; }
+    .mini .cubuk { height: 3px; border-radius: 2px; background: var(--border); margin-top: 5px; overflow: hidden; }
+    .mini .cubuk i { display: block; height: 100%; background: var(--green); border-radius: 2px; width: 0;
+      transition: width .3s; }
+
+    /* Grafik */
+    .grafik-kart { padding: 10px 8px 6px 11px; }
+    .kart-ust { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+      margin-bottom: 2px; padding-right: 3px; }
+    .lejant { display: flex; align-items: center; gap: 4px; font-size: 7.6px; font-weight: 700;
+      letter-spacing: .3px; color: var(--muted); white-space: nowrap; padding-top: 1px; }
+    .lejant .cizgi { display: inline-block; width: 12px; height: 2px; border-radius: 1px; margin-left: 4px; }
+    .lejant .cizgi.kirmizi { background: var(--red); }
+    .lejant .cizgi.buz { background: var(--cyan); }
+    #grafik { display: block; width: 100%; height: 168px; }
+
+    /* Korelasyonlar */
+    .kor-satir { display: grid; grid-template-columns: 78px minmax(0, 1fr) 40px; align-items: center;
+      gap: 7px; margin-top: 7px; font-size: 8.6px; }
+    .kor-etiket { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kor-bar { position: relative; height: 5px; border-radius: 3px; background: #1F1F1F; overflow: hidden; }
+    .kor-bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
+      background: var(--border); }
+    .kor-bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--red);
+      border-radius: 3px; }
+    .kor-bar i.neg { background: var(--cyan); }
+    .kor-deger { text-align: right; font-family: var(--mono); font-size: 8.4px; color: var(--muted);
+      white-space: nowrap; }
+    .kor-deger.var { color: var(--text); }
+
+    /* Uyarılar */
+    .uyari-ust { display: flex; justify-content: space-between; align-items: center; }
+    .rozet-sayi { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--panel2);
+      font-size: 8px; font-weight: 700; color: var(--muted); }
+    .uyari-satir { display: flex; align-items: flex-start; gap: 7px; margin-top: 8px; font-size: 9.6px;
+      line-height: 1.35; }
+    .uyari-nokta { width: 5px; height: 5px; border-radius: 50%; margin-top: 4px; flex: none;
+      background: var(--amber); }
+    .uyari-satir.critical .uyari-nokta { background: var(--red-bright); }
+    .uyari-satir.info .uyari-nokta { background: var(--cyan); }
+    .uyari-metin { flex: 1; min-width: 0; color: var(--text); }
+    .uyari-yas { flex: none; font-size: 8px; color: var(--dim); margin-top: 1px; white-space: nowrap; }
+    .uyari-bos { font-size: 9px; color: var(--dim); margin-top: 8px; }
+
+    /* Sürüş özeti */
+    .ozet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel);
+      border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .ozet-hucre { padding: 8px 4px 9px; text-align: center; border-right: 1px solid rgba(43, 43, 43, .7);
+      border-bottom: 1px solid rgba(43, 43, 43, .7); }
+    .ozet-hucre:nth-child(3n) { border-right: none; }
+    .ozet-hucre:nth-child(n+4) { border-bottom: none; }
+    .ozet-hucre span { display: block; font-size: 7.2px; font-weight: 600; letter-spacing: .7px;
+      color: var(--dim); }
+    .ozet-hucre b { display: block; margin-top: 3px; font-family: var(--rakam); font-size: 15px;
+      font-weight: 600; color: var(--text); white-space: nowrap; }
+
+    /* Sensör bandı */
+    .sensorbant { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--panel);
+      border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .sb-hucre { padding: 8px 10px; border-right: 1px solid rgba(43, 43, 43, .7);
+      border-bottom: 1px solid rgba(43, 43, 43, .7); min-width: 0; }
+    .sb-hucre:nth-child(2n) { border-right: none; }
+    .sb-hucre:nth-child(n+5) { border-bottom: none; }
+    .sb-hucre span { display: block; font-size: 7px; font-weight: 600; letter-spacing: .7px; color: var(--dim); }
+    .sb-hucre b { display: block; margin-top: 3px; font-family: var(--mono); font-size: 9.2px;
+      font-weight: 600; color: var(--text); overflow-wrap: anywhere; line-height: 1.35; }
+    .sb-hucre i { display: block; font-style: normal; margin-top: 2px; font-size: 8px; color: var(--muted);
+      line-height: 1.3; }
+    .sb-hucre b.c-yesil { color: var(--green); }
+    .sb-hucre b.c-kirmizi { color: var(--red-soft); }
+    .sb-hucre b.c-soluk { color: var(--dim); }
+    .sb-hucre b.c-buz { color: var(--cyan); }
+    #sbSensor { white-space: pre-line; }
+    .footer { font-size: 7.6px; color: var(--dim); text-align: center; line-height: 1.45; padding: 2px 4px 0; }
+    @media (min-width: 560px) {
+      body { padding-top: 12px; }
+      #uygulama { max-width: 500px; }
+    }
   </style>
 </head>
 <body>
+  <!-- Giriş -->
   <section id="giris" class="gizli">
-    <h2>Yuki Telemetri</h2>
-    <input id="eposta" type="email" placeholder="E-posta" autocomplete="username">
+    <div class="marka">YUKI HAMMER 125</div>
+    <div class="altyazi">TELEMETRİ &amp; ANALİZ PANELİ • 124 cc • HAVA SOĞUTMALI</div>
+    <input id="eposta" type="email" placeholder="E-posta" autocomplete="username" inputmode="email">
     <input id="sifre" type="password" placeholder="Şifre" autocomplete="current-password">
-    <button id="girisBtn">Giriş yap</button>
-    <p id="hata"></p>
+    <button id="girisBtn">GİRİŞ YAP</button>
+    <p id="hata" class="hata"></p>
   </section>
 
+  <!-- Uygulama -->
   <div id="uygulama" class="gizli">
-    <header>
-      <strong>Yuki Telemetri</strong>
-      <span id="durum" class="alt">bağlanıyor…</span>
-      <button id="cikisBtn">Çıkış</button>
+    <header class="ust">
+      <div class="ust-sol">
+        <div class="baslik">YUKI HAMMER 125</div>
+        <div class="altyazi" id="kayitSatir">TELEMETRİ &amp; ANALİZ PANELİ • 124 cc</div>
+      </div>
+      <div class="ust-sag">
+        <span id="durumPill" class="pild notr"><i></i>BAĞLANIYOR</span>
+        <span id="gpsPill" class="pild notr"><i></i>GPS —</span>
+        <button id="cikisBtn" class="cikis" aria-label="Çıkış" title="Çıkış">⏻</button>
+      </div>
     </header>
-    <main>
-      <div class="kart">
-        <h3>HIZ (GPS, kaliteli fix)</h3>
-        <div class="deger" id="hiz">—</div>
-        <div class="alt" id="hizNot">GPS bekleniyor</div>
+
+    <!-- MOTOR | net hız | YATIŞ -->
+    <section class="kahraman" aria-label="Canlı göstergeler">
+      <div class="kadran" aria-label="Motor sıcaklığı">
+        <svg id="motorSvg" viewBox="0 0 200 224" aria-hidden="true"></svg>
+        <div class="ov k-ad">MOTOR</div>
+        <div class="ov k-deger" id="motorDeger">—</div>
+        <div class="ov k-birim">°C</div>
+        <div class="ov k-alt" id="motorDenge">▸ denge —</div>
       </div>
-      <div class="kart">
-        <h3>MOTOR SICAKLIĞI</h3>
-        <div class="deger" id="ect">—</div>
-        <div class="alt">DS18B20</div>
+      <div class="hiz-orta">
+        <div class="hiz-deger zayif" id="hiz">—</div>
+        <div class="hiz-birim">KM/H</div>
+        <div class="hiz-durum" id="hizDurum">GPS bekleniyor</div>
       </div>
-      <div class="kart">
-        <h3>İVME (araç eksenleri, g)</h3>
-        <div class="alt" id="ivme">—</div>
-        <div class="alt" id="kalNot"></div>
+      <div class="kadran" aria-label="Yatış açısı">
+        <svg id="yatisSvg" viewBox="0 0 200 224" aria-hidden="true"></svg>
+        <div class="ov k-ad">YATIŞ</div>
+        <div class="ov k-deger" id="yatisDeger">—</div>
+        <div class="ov k-birim" id="yatisYon">DİK</div>
       </div>
-      <div class="kart">
-        <h3>JİROSKOP (°/s)</h3>
-        <div class="alt" id="jiro">—</div>
-      </div>
+    </section>
+
+    <!-- Harita -->
+    <section class="kart harita-kart" aria-label="Rota haritası">
       <div id="harita"></div>
-    </main>
+      <div class="harita-rozet">ROTA <b id="rotaKm">0.00 km</b></div>
+      <div class="harita-not">kaliteli GPS noktaları</div>
+    </section>
+
+    <!-- Üç kart -->
+    <section class="uclu">
+      <article class="kart mini" style="--c: var(--red)">
+        <h3>FREN MESAFESİ</h3>
+        <div class="mini-deger"><b id="frenDeger">0</b><span>m</span></div>
+        <div class="mini-alt" id="frenAlt">Tepki 0.0 + fren 0.0 m</div>
+        <div class="mini-alt soluk" id="frenAlt2">μ 0.75 • 0 km/h</div>
+      </article>
+      <article class="kart mini" style="--c: var(--green)">
+        <h3>SİSTEM SAĞLIĞI</h3>
+        <div class="mini-deger"><b id="saglikDeger">—</b><span>/ 100</span></div>
+        <div class="mini-alt" id="saglikAlt">Sert fren 0 • Titreşim — g</div>
+        <div class="cubuk"><i id="saglikCubuk"></i></div>
+        <div class="mini-alt soluk" id="saglikAlt2">Veri yok</div>
+      </article>
+      <article class="kart mini" style="--c: var(--cyan)">
+        <h3>ISI MODELİ</h3>
+        <div class="mini-deger"><b id="isiDeger">—</b><span id="isiBirim">dk → 80 °C</span></div>
+        <div class="mini-alt" id="isiAlt">Sıcaklık bekleniyor</div>
+        <div class="mini-alt soluk" id="isiAlt2">Denge tahmini —</div>
+      </article>
+    </section>
+
+    <!-- Grafik -->
+    <article class="kart grafik-kart">
+      <div class="kart-ust">
+        <div><h3>HIZ &amp; MOTOR SICAKLIĞI</h3><span class="kucuk" id="grafikAlt">son 60 saniye</span></div>
+        <div class="lejant"><span class="cizgi kirmizi"></span>HIZ <span class="cizgi buz"></span>MOTOR °C</div>
+      </div>
+      <canvas id="grafik" aria-label="Hız ve motor sıcaklığı grafiği"></canvas>
+    </article>
+
+    <!-- Korelasyonlar -->
+    <article class="kart">
+      <h3>KORELASYONLAR</h3>
+      <span class="kucuk" id="korAlt">son 5 dk • 1 Hz • n=0 • Pearson r</span>
+      <div id="korelasyonlar"></div>
+    </article>
+
+    <!-- Uyarılar -->
+    <article class="kart">
+      <div class="uyari-ust"><h3>UYARILAR</h3><span class="rozet-sayi" id="uyariSayi">0</span></div>
+      <div id="uyarilar"><div class="uyari-bos">Veri bekleniyor…</div></div>
+    </article>
+
+    <!-- Sürüş özeti -->
+    <section class="ozet" aria-label="Sürüş özeti">
+      <div class="ozet-hucre"><span>MESAFE</span><b id="ozetMesafe">0.00 km</b></div>
+      <div class="ozet-hucre"><span>MAKS HIZ</span><b id="ozetMaks">0 km/h</b></div>
+      <div class="ozet-hucre"><span>ORT HIZ</span><b id="ozetOrt">0 km/h</b></div>
+      <div class="ozet-hucre"><span>SERT FREN</span><b id="ozetSert">0</b></div>
+      <div class="ozet-hucre"><span>SÜRE</span><b id="ozetSure">00:00</b></div>
+      <div class="ozet-hucre"><span>&gt; UYARI</span><b id="ozetUyari">00:00</b></div>
+    </section>
+
+    <!-- Sensör bandı -->
+    <section class="sensorbant" aria-label="Sensör durumu">
+      <div class="sb-hucre"><span>RTC YEREL</span><b id="sbRtc" class="c-soluk">—</b><i id="sbRtcAlt">kaynak: yok</i></div>
+      <div class="sb-hucre"><span>GPS KONUM</span><b id="sbKonum" class="c-soluk">—</b><i id="sbKonumAlt">—</i></div>
+      <div class="sb-hucre"><span>GPS UTC &amp; UYDU</span><b id="sbUtc" class="c-soluk">—</b><i id="sbUtcAlt">—</i></div>
+      <div class="sb-hucre"><span>JİROSKOP &amp; MPU</span><b id="sbJiro" class="c-soluk">—</b><i id="sbJiroAlt">MPU çipi —</i></div>
+      <div class="sb-hucre"><span>SD KARA KUTU</span><b id="sbSd" class="c-soluk">—</b><i id="sbSdAlt">—</i></div>
+      <div class="sb-hucre"><span>SENSÖRLER</span><b id="sbSensor" class="c-soluk">—</b><i id="sbSensorAlt">—</i></div>
+    </section>
+
+    <div class="footer">Prototip: tahmini değerler, güvenlik sistemi yerine geçmez.<br>YukiTelemetri • Supabase canlı panel • 1 Hz</div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script>
-    const cfg = window.YUKI_CONFIG;
+    'use strict';
+    const cfg = window.YUKI_CONFIG || {};
     const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
     const $ = (id) => document.getElementById(id);
-    const rota = [];
-    let cizgi = null;
-    let harita = null;
-    let kanal = null;
+    const R2D = 180 / Math.PI, D2R = Math.PI / 180;
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const MU = 0.75, TEPKI_S = 1.0, G = 9.80665;
+    const ESIK = { titresim: 0.30, yatis: 40, hiz: 90, sicaklikUyari: 110, sicaklikKritik: 122 };
+    const PENCERE_MS = 60000, ORNEK_MAX = 300, MIN_ORNEK = 20;
 
-    const map = () => {
-      if (!harita) {
-        harita = L.map("harita").setView([40.19, 29.96], 14);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "© OpenStreetMap",
-        }).addTo(harita);
-        cizgi = L.polyline([], { color: "#3ddc97", weight: 4 }).addTo(harita);
-      }
-      return harita;
-    };
+    // ---------- biçimleme yardımcıları
+    const kirp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function sureYaz(sn) {
+      sn = Math.max(0, Math.floor(sn || 0));
+      return `${String(Math.floor(sn / 60)).padStart(2, '0')}:${String(sn % 60).padStart(2, '0')}`;
+    }
+    function yerelMetin(iso) {
+      if (!iso) return null;
+      const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+      return m ? `${m[3]}.${m[2]} ${m[4]}:${m[5]}:${m[6]}` : null;
+    }
+    function utcMetin(iso) {
+      if (!iso) return null;
+      const d = new Date(iso);
+      if (isNaN(d)) return null;
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}Z`;
+    }
+    function haversine(la1, lo1, la2, lo2) {
+      const r = 6371000, p = D2R;
+      const dLa = (la2 - la1) * p, dLo = (lo2 - lo1) * p;
+      const a = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * p) * Math.cos(la2 * p) * Math.sin(dLo / 2) ** 2;
+      return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
 
-    function kareGoster(k) {
-      if (k.ax !== undefined) $("ivme").textContent =
-        `x ${k.ax.toFixed(2)}  y ${k.ay.toFixed(2)}  z ${k.az.toFixed(2)}`;
-      if (k.gx !== undefined) $("jiro").textContent =
-        `x ${k.gx.toFixed(1)}  y ${k.gy.toFixed(1)}  z ${k.gz.toFixed(1)}`;
-      if (k.ect !== undefined && k.ect !== null) $("ect").textContent = `${k.ect.toFixed(1)} °C`;
-      $("kalNot").textContent = k.kal ? "kalibrasyon: tamam" : "kalibrasyon: bekliyor";
-      if (k.spd !== undefined && k.gkal === 1) {
-        $("hiz").textContent = `${k.spd.toFixed(0)} km/h`;
-        $("hizNot").textContent = `uydu ${k.sat}, HDOP ${k.hdop ?? "-"}`;
-      } else {
-        $("hiz").textContent = "—";
-        $("hizNot").textContent = k.sat ? `GPS zayıf (uydu ${k.sat})` : "GPS bekleniyor";
+    // ---------- SVG kadranları
+    const KUTUP = { cx: 100, cy: 112, r: 78, a0: 135, sweep: 270 };
+    function kpt(ang, r) {
+      const a = ang * D2R;
+      return [KUTUP.cx + r * Math.cos(a), KUTUP.cy + r * Math.sin(a)];
+    }
+    function yay(r, a0, a1) {
+      const [x0, y0] = kpt(a0, r), [x1, y1] = kpt(a1, r);
+      const buyuk = Math.abs(a1 - a0) > 180 ? 1 : 0;
+      return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${buyuk} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+    }
+    function svgEl(etiket, ozellikler) {
+      const e = document.createElementNS(SVGNS, etiket);
+      for (const k in ozellikler) e.setAttribute(k, ozellikler[k]);
+      return e;
+    }
+    function motorAci(v) { return KUTUP.a0 + KUTUP.sweep * (kirp(v, 40, 130) - 40) / 90; }
+    function yatisAci(v) { return KUTUP.a0 + KUTUP.sweep * (kirp(v, -45, 45) + 45) / 90; }
+    function yayEkle(svg, a0, a1, renk, kalinlik = 9, opaklik = 1, ucluk = 'butt') {
+      svg.appendChild(svgEl('path', {
+        d: yay(KUTUP.r, a0, a1), fill: 'none', stroke: renk, 'stroke-width': kalinlik,
+        'stroke-opacity': opaklik, 'stroke-linecap': ucluk,
+      }));
+    }
+    function tikEkle(svg, aci, major) {
+      const r = KUTUP.r;
+      const [x1, y1] = kpt(aci, r - 8), [x2, y2] = kpt(aci, r - (major ? 17 : 13));
+      svg.appendChild(svgEl('line', {
+        x1: x1.toFixed(2), y1: y1.toFixed(2), x2: x2.toFixed(2), y2: y2.toFixed(2),
+        stroke: major ? '#9A9A9A' : '#5C5C5C', 'stroke-width': major ? 1.6 : 1.1, 'stroke-linecap': 'round',
+      }));
+    }
+    function etiketEkle(svg, aci, metin) {
+      const [x, y] = kpt(aci, KUTUP.r - 29);
+      const t = svgEl('text', {
+        x: x.toFixed(2), y: y.toFixed(2), fill: '#7C7C7C', 'font-size': 13.5,
+        'font-family': 'Segoe UI, system-ui, sans-serif', 'font-weight': 500,
+        'text-anchor': 'middle', 'dominant-baseline': 'central',
+      });
+      t.textContent = metin;
+      svg.appendChild(t);
+    }
+    function motorKadranKur() {
+      const svg = $('motorSvg');
+      yayEkle(svg, 135, 405, '#2B2B2B', 9, 1, 'round');
+      yayEkle(svg, motorAci(40), motorAci(100), '#3DDC97', 8, 0.55);
+      yayEkle(svg, motorAci(100), motorAci(115), '#D6D6D6', 8, 0.62);
+      yayEkle(svg, motorAci(115), motorAci(130), '#E0141E', 8, 0.8);
+      for (const v of [40, 60, 80, 100, 120, 130]) tikEkle(svg, motorAci(v), [40, 80, 120, 130].includes(v));
+      for (const v of [40, 80, 120, 130]) etiketEkle(svg, motorAci(v), String(v));
+      svg.appendChild(svgEl('path', { id: 'motorDengeOk', fill: '#FF5A5F', stroke: 'none' }));
+    }
+    function dengeOkuGuncelle(eq) {
+      const ok = $('motorDengeOk');
+      if (!ok) return;
+      if (eq === null || eq === undefined || !isFinite(eq)) { ok.setAttribute('d', ''); return; }
+      const a = motorAci(eq), r = KUTUP.r;
+      const [bx, by] = kpt(a, r + 6), [lx, ly] = kpt(a + 5, r - 5), [rx, ry] = kpt(a - 5, r - 5);
+      ok.setAttribute('d', `M ${bx.toFixed(2)} ${by.toFixed(2)} L ${lx.toFixed(2)} ${ly.toFixed(2)} L ${rx.toFixed(2)} ${ry.toFixed(2)} Z`);
+    }
+    function yatisKadranKur() {
+      const svg = $('yatisSvg');
+      yayEkle(svg, 135, 405, '#2B2B2B', 9, 1, 'round');
+      yayEkle(svg, yatisAci(-45), yatisAci(-30), '#E0141E', 8, 0.8);
+      yayEkle(svg, yatisAci(-30), yatisAci(-15), '#D6D6D6', 8, 0.6);
+      yayEkle(svg, yatisAci(15), yatisAci(30), '#D6D6D6', 8, 0.6);
+      yayEkle(svg, yatisAci(30), yatisAci(45), '#E0141E', 8, 0.8);
+      svg.appendChild(svgEl('path', {
+        id: 'yatisIlerleme', fill: 'none', stroke: '#9AE6FF', 'stroke-width': 8,
+        'stroke-linecap': 'round', opacity: 0,
+      }));
+      for (const v of [-45, -30, -15, 0, 15, 30, 45]) tikEkle(svg, yatisAci(v), [-45, 0, 45].includes(v));
+      for (const v of [-45, 0, 45]) etiketEkle(svg, yatisAci(v), v < 0 ? '-45' : (v > 0 ? '+45' : '0'));
+    }
+
+    // ---------- harita
+    let rota = [];
+    let harita = null, cizgi = null, nokta = null, noktaVar = false, haritaHazir = false;
+    function haritaKur() {
+      if (harita) return;
+      harita = L.map('harita', { zoomControl: false }).setView([40.19, 29.96], 13);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap', maxZoom: 19, className: 'koyu-karo',
+      }).addTo(harita);
+      cizgi = L.polyline([], { color: '#E0141E', weight: 4, opacity: 0.95 }).addTo(harita);
+      nokta = L.circleMarker([40.19, 29.96], {
+        radius: 5, color: '#FFFFFF', weight: 2, fillColor: '#E0141E', fillOpacity: 1,
+      });
+      haritaHazir = true;
+      if (rota.length) {
+        cizgi.setLatLngs(rota);
+        nokta.addTo(harita); noktaVar = true;
+        const son = rota[rota.length - 1];
+        nokta.setLatLng(son);
+        harita.setView(son, 15);
       }
-      if (k.lat !== undefined && k.gkal === 1) {
-        rota.push([k.lat, k.lon]);
-        cizgi.addLatLng([k.lat, k.lon]);
-        map().panTo([k.lat, k.lon]);
+    }
+    function haritaNokta(la, lo) {
+      if (!haritaHazir) return;
+      cizgi.addLatLng([la, lo]);
+      if (!noktaVar) { nokta.addTo(harita); noktaVar = true; }
+      nokta.setLatLng([la, lo]);
+      harita.panTo([la, lo]);
+    }
+    function haritaSifirla() {
+      if (!haritaHazir) return;
+      cizgi.setLatLngs([]);
+      if (noktaVar) { harita.removeLayer(nokta); noktaVar = false; }
+    }
+    // ---------- durum
+    let kanal = null, kanalDurum = 'YOK', canliAktif = false;
+    let aktifSurus = null, kayitDosyasi = null, baslangicT = null;
+    const gorulen = new Set();
+    let ornekler = [];           // 1 Hz örnekler (korelasyon + grafik)
+    let grafikNokta = [];        // {t, spd, ect}
+    let son = null;
+    let sonZamanMs = 0, oncekiZamanMs = 0, veriAlimMs = 0;
+    let vib = null, yatis = null, yatisGecerli = false;
+    let sicaklikGecmisi = [];
+    let egim = 0, egimSonHesap = 0;
+    let oncekiKal = null, mesafeOnceki = null, fren = null;
+    let sertFren = 0;
+    let toplamMesafeM = 0, hareketSn = 0, zamanToplamSn = 0, maksHiz = 0, asiriIsiSn = 0;
+    let uyariGecmisi = [];
+    const sonKayit = {};
+
+    function durumSifirla() {
+      gorulen.clear();
+      ornekler = []; grafikNokta = []; son = null;
+      sonZamanMs = 0; oncekiZamanMs = 0; veriAlimMs = 0;
+      vib = null; yatis = null; yatisGecerli = false;
+      sicaklikGecmisi = []; egim = 0; egimSonHesap = 0;
+      oncekiKal = null; mesafeOnceki = null; fren = null; sertFren = 0;
+      toplamMesafeM = 0; hareketSn = 0; zamanToplamSn = 0; maksHiz = 0; asiriIsiSn = 0;
+      uyariGecmisi = [];
+      for (const k in sonKayit) delete sonKayit[k];
+      rota = [];
+      kayitDosyasi = null; baslangicT = null;
+      haritaSifirla();
+    }
+
+    const sonHiz = () => (son && son.gkal === 1 && son.spd !== null && son.spd !== undefined)
+      ? Math.max(0, +son.spd) : null;
+    const sonEct = () => (son && son.ect !== null && son.ect !== undefined) ? +son.ect : null;
+
+    // ---------- uyarılar
+    function uyariEkle(kod, seviye, metin, tMs, tekil = true) {
+      if (tekil && tMs - (sonKayit[kod] ?? -1e15) < 15000) return;
+      sonKayit[kod] = tMs;
+      uyariGecmisi.unshift({ kod, seviye, metin, t: tMs });
+      if (uyariGecmisi.length > 8) uyariGecmisi.length = 8;
+    }
+    function aktifUyarilar() {
+      const liste = [];
+      if (canliAktif && veriAlimMs && Date.now() - veriAlimMs > 8000) {
+        liste.push({ kod: 'baglanti', seviye: 'critical', metin: 'Telemetri bağlantısı yok', t: veriAlimMs });
+      }
+      if (!son) return liste;
+      const ect = sonEct();
+      if (vib !== null && vib >= ESIK.titresim) {
+        liste.push({ kod: 'titresim', seviye: 'warning', metin: `Anormal titreşim: ${vib.toFixed(2)} g`, t: sonZamanMs });
+      }
+      if (ect !== null && ect >= ESIK.sicaklikKritik) {
+        liste.push({ kod: 'sicaklik', seviye: 'critical', metin: `Motor sıcaklığı kritik: ${ect.toFixed(0)} °C — durup soğut`, t: sonZamanMs });
+      } else if (ect !== null && ect >= ESIK.sicaklikUyari) {
+        liste.push({ kod: 'sicaklik', seviye: 'warning', metin: `Motor sıcaklığı yüksek: ${ect.toFixed(0)} °C`, t: sonZamanMs });
+      }
+      if (yatisGecerli && Math.abs(yatis) >= ESIK.yatis) {
+        liste.push({ kod: 'yatis', seviye: 'warning', metin: `Aşırı yatış: ${Math.abs(yatis).toFixed(0)}°`, t: sonZamanMs });
+      }
+      const hiz = sonHiz();
+      if (hiz !== null && hiz > ESIK.hiz) {
+        liste.push({ kod: 'hiz', seviye: 'info', metin: `Maksimum hız aşıldı: ${hiz.toFixed(0)} km/h`, t: sonZamanMs });
+      }
+      return liste;
+    }
+
+    // ---------- fren olayı
+    function frenKapat() {
+      if (!fren) return;
+      const f = fren; fren = null;
+      if (f.startKmh > 5 && f.peak > 1.5) {
+        const peakG = f.peak / G;
+        const sert = f.peak > 5.8 || (f.startKmh > 45 && f.peak > 4.8);
+        if (sert) {
+          sertFren += 1;
+          uyariEkle('sert_fren', 'warning',
+            `Sert fren: ${f.startKmh.toFixed(0)} → ${f.endKmh.toFixed(0)} km/h, ${peakG.toFixed(2)} g`,
+            f.tEnd, false);
+        }
       }
     }
 
-    async function veriYukle() {
-      const { data, error } = await sb.from("olcumler")
-        .select("*").order("zaman", { ascending: false }).limit(1);
-      if (!error && data && data[0]) kareGoster(data[0]);
+    // ---------- kare işleme
+    function isle(k) {
+      if (!k || k.seq === null || k.seq === undefined) return false;
+      const anahtar = `${k.surus_id || aktifSurus}:${k.seq}`;
+      if (gorulen.has(anahtar)) return false;
+      const tMs = Date.parse(k.zaman);
+      if (isNaN(tMs)) return false;
+      gorulen.add(anahtar);
+
+      const dtHam = oncekiZamanMs ? (tMs - oncekiZamanMs) / 1000 : 0;
+      const dt = dtHam > 0 ? kirp(dtHam, 0.02, 5.0) : 0;
+
+      // MPU: yatış açısı ve titreşim
+      const varAx = k.ax !== null && k.ax !== undefined;
+      const varAy = k.ay !== null && k.ay !== undefined;
+      const varAz = k.az !== null && k.az !== undefined;
+      if (varAx && varAy && varAz) {
+        const ax = +k.ax, ay = +k.ay, az = +k.az;
+        const duzlem = Math.hypot(ax, az);
+        if (duzlem >= 0.2) {
+          const ham = Math.atan2(ay, duzlem) * R2D;
+          if (!yatisGecerli || dt === 0) yatis = ham;
+          else yatis += (1 - Math.exp(-dt / 0.35)) * (ham - yatis);
+          yatis = kirp(yatis, -70, 70);
+          yatisGecerli = true;
+        }
+        const hedef = Math.abs(az - 1.0);
+        if (vib === null || dt === 0) vib = hedef;
+        else vib += (1 - Math.exp(-dt / 2.0)) * (hedef - vib);
+      }
+
+      // Motor sıcaklığı + eğim (son 45 sn doğrusal regresyon)
+      const ect = (k.ect === null || k.ect === undefined) ? null : +k.ect;
+      if (ect !== null && isFinite(ect)) {
+        sicaklikGecmisi.push({ t: tMs, v: ect });
+        while (sicaklikGecmisi.length && sicaklikGecmisi[0].t < tMs - 45000) sicaklikGecmisi.shift();
+        if (tMs - egimSonHesap >= 2000) {
+          egimSonHesap = tMs;
+          const noktalar = sicaklikGecmisi;
+          if (noktalar.length >= 5 && noktalar[noktalar.length - 1].t - noktalar[0].t >= 10000) {
+            const n = noktalar.length, t0 = noktalar[0].t;
+            let sx = 0, sy = 0, sxx = 0, sxy = 0;
+            for (const p of noktalar) {
+              const x = (p.t - t0) / 1000, y = p.v;
+              sx += x; sy += y; sxx += x * x; sxy += x * y;
+            }
+            const pay = n * sxx - sx * sx;
+            if (pay > 1e-9) egim = kirp(((n * sxy - sx * sy) / pay) * 60, -60, 60);
+          }
+        }
+      }
+
+      // GPS: kalite kapısı (gkal=1) geçmeyen karede hız yoktur
+      const kalite = k.gkal === 1 || k.gkal === true;
+      const hamHiz = (k.spd === null || k.spd === undefined) ? null : +k.spd;
+      const hiz = (kalite && hamHiz !== null && isFinite(hamHiz)) ? Math.max(0, hamHiz) : null;
+      const lat = (k.lat === null || k.lat === undefined) ? null : +k.lat;
+      const lon = (k.lon === null || k.lon === undefined) ? null : +k.lon;
+
+      // Sert fren algılama (kaliteli GPS hızından)
+      if (hiz !== null) {
+        if (oncekiKal) {
+          const dtk = (tMs - oncekiKal.t) / 1000;
+          if (dtk > 0.2 && dtk <= 5) {
+            const yavaslama = Math.max(0, (oncekiKal.spd - hiz) / 3.6 / dtk);
+            if (!fren && oncekiKal.spd > 9.0 && yavaslama > 1.2) {
+              fren = { startKmh: oncekiKal.spd, peak: yavaslama, endKmh: hiz, tEnd: tMs };
+            } else if (fren) {
+              if (yavaslama > fren.peak) fren.peak = yavaslama;
+              fren.endKmh = hiz; fren.tEnd = tMs;
+              if (yavaslama < 0.35 || hiz <= 0.4) frenKapat();
+            }
+          } else if (fren) frenKapat();
+        }
+        oncekiKal = { t: tMs, spd: hiz };
+      } else {
+        if (fren) frenKapat();
+        oncekiKal = null;
+      }
+
+      // Mesafe (haversine, yalnız kaliteli noktalar arası)
+      if (hiz !== null) {
+        if (mesafeOnceki) {
+          const dtm = (tMs - mesafeOnceki.t) / 1000;
+          if (dtm > 0.2 && dtm <= 10 && lat !== null && lon !== null &&
+              mesafeOnceki.lat !== null && mesafeOnceki.lon !== null) {
+            const d = haversine(mesafeOnceki.lat, mesafeOnceki.lon, lat, lon);
+            if (d / dtm <= 55) toplamMesafeM += d;
+          }
+        }
+        mesafeOnceki = { t: tMs, lat, lon };
+      } else {
+        mesafeOnceki = null;
+      }
+
+      // Rota: haritaya yalnız kaliteli GPS noktası
+      if (kalite && lat !== null && lon !== null && isFinite(lat) && isFinite(lon)) {
+        const onc = rota[rota.length - 1];
+        if (!onc || onc[0] !== lat || onc[1] !== lon) {
+          rota.push([lat, lon]);
+          haritaNokta(lat, lon);
+        }
+      }
+
+      // Sürüş istatistikleri
+      if (dtHam > 0 && dtHam <= 10) {
+        zamanToplamSn += dtHam;
+        if (hiz !== null && hiz > 0.5) hareketSn += dtHam;
+        if (ect !== null && ect >= ESIK.sicaklikUyari) asiriIsiSn += dtHam;
+      }
+      if (hiz !== null) {
+        if (hiz > maksHiz) maksHiz = hiz;
+        if (hiz > ESIK.hiz) uyariEkle('hiz', 'info', `Maksimum hız aşıldı: ${hiz.toFixed(0)} km/h`, tMs);
+      }
+      if (vib !== null && vib >= ESIK.titresim) {
+        uyariEkle('titresim', 'warning', `Anormal titreşim: ${vib.toFixed(2)} g`, tMs);
+      }
+      if (ect !== null) {
+        if (ect >= ESIK.sicaklikKritik) {
+          uyariEkle('sicaklik', 'critical', `Motor sıcaklığı kritik: ${ect.toFixed(0)} °C — durup soğut`, tMs);
+        } else if (ect >= ESIK.sicaklikUyari) {
+          uyariEkle('sicaklik', 'warning', `Motor sıcaklığı yüksek: ${ect.toFixed(0)} °C`, tMs);
+        }
+      }
+      if (yatisGecerli && Math.abs(yatis) >= ESIK.yatis) {
+        uyariEkle('yatis', 'warning', `Aşırı yatış: ${Math.abs(yatis).toFixed(0)}°`, tMs);
+      }
+
+      // 1 Hz örnek: korelasyon + grafik
+      ornekler.push({
+        t: tMs,
+        hiz: hiz,
+        sicaklik: ect !== null && isFinite(ect) ? ect : null,
+        titresim: vib,
+        yatis: yatisGecerli ? yatis : null,
+        yanal: varAy ? +k.ay : null,
+        gaz: null, devir: null, fren: null, yavaslama: null,
+      });
+      if (ornekler.length > ORNEK_MAX) ornekler.shift();
+      grafikNokta.push({ t: tMs, spd: hiz, ect: ect !== null && isFinite(ect) ? ect : null });
+      while (grafikNokta.length && grafikNokta[0].t < tMs - 120000) grafikNokta.shift();
+
+      son = k; sonZamanMs = tMs; oncekiZamanMs = tMs; veriAlimMs = Date.now();
+      return true;
+    }
+
+    // ---------- korelasyon
+    function pearson(xs, ys) {
+      const n = xs.length;
+      if (n < 3) return null;
+      let mx = 0, my = 0;
+      for (let i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; }
+      mx /= n; my /= n;
+      let sxx = 0, syy = 0, sxy = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = xs[i] - mx, dy = ys[i] - my;
+        sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
+      }
+      const payda = Math.sqrt(sxx * syy);
+      if (payda < 1e-9) return null;
+      return kirp(sxy / payda, -1, 1);
+    }
+    function pearsonDiff(xs, ys) {
+      if (xs.length < 4) return null;
+      const dx = [], dy = [];
+      for (let i = 1; i < xs.length; i++) { dx.push(xs[i] - xs[i - 1]); dy.push(ys[i] - ys[i - 1]); }
+      return pearson(dx, dy);
+    }
+    const CIFTLER = [
+      ['hiz', 'sicaklik', 'Hız', 'Motor ısısı', 'diff'],
+      ['gaz', 'devir', 'Gaz', 'Devir', 'raw'],
+      ['fren', 'yavaslama', 'Fren', 'Yavaşlama', 'raw'],
+      ['hiz', 'titresim', 'Hız', 'Titreşim', 'raw'],
+      ['yatis', 'yanal', 'Yatış', 'Yanal ivme', 'raw'],
+    ];
+    function korelasyonlarHesap() {
+      return CIFTLER.map(([ka, kb, la, lb, mod]) => {
+        const xs = [], ys = [];
+        for (const s of ornekler) {
+          const a = s[ka], b = s[kb];
+          if (a !== null && a !== undefined && b !== null && b !== undefined) { xs.push(a); ys.push(b); }
+        }
+        const r = xs.length >= MIN_ORNEK ? (mod === 'diff' ? pearsonDiff(xs, ys) : pearson(xs, ys)) : null;
+        return { etiket: `${la} ↔ ${lb}`, r, n: xs.length };
+      });
+    }
+
+    // ---------- ısı modeli (önseller: c0=78, c1=45, c2=-2.5; tau=80 sn)
+    function isiHesap() {
+      const hiz = sonHiz();
+      const yuk = kirp(0.15 + 0.65 * Math.min((hiz || 0) / 85, 1), 0, 1);
+      const vMs = (hiz || 0) / 3.6;
+      let denge = kirp(78 + 45 * yuk - 2.5 * Math.min(vMs, 45) / 10, 26, 180);
+      const ect = sonEct();
+      if (ect !== null && egim > 0.2) denge = Math.max(denge, ect);
+      let eta = null;
+      if (ect !== null) {
+        if (ect >= 80) eta = 0;
+        else if (denge > 80.5) eta = kirp(80 * Math.log((denge - ect) / (denge - 80)), 0, 3600);
+        else if (egim > 0.3) eta = kirp((80 - ect) / (egim / 60), 0, 3600);
+      }
+      return { yuk, denge, eta, ect };
+    }
+    function saglikHesap(ect, linkVar) {
+      let h = 100;
+      if (ect !== null) {
+        if (ect >= ESIK.sicaklikKritik) h -= 35;
+        else if (ect >= ESIK.sicaklikUyari) h -= 18;
+        else if (ect >= ESIK.sicaklikUyari - 5) h -= 6;
+      }
+      h -= Math.min(15, sertFren * 5);
+      if (vib !== null && vib > 0.25) h -= 8;
+      if (yatisGecerli && Math.abs(yatis) > 35) h -= 5;
+      if (!linkVar) h -= 30;
+      return kirp(h, 0, 100);
+    }
+    // ---------- arayüz çizimi
+    const marka = (ok) => (ok === true ? '✓' : (ok === false ? '✗' : '—'));
+
+    function kadranlariCiz() {
+      const hiz = sonHiz();
+      const hizEl = $('hiz'), durumEl = $('hizDurum');
+      if (hiz !== null) {
+        hizEl.textContent = hiz.toFixed(0);
+        hizEl.classList.remove('zayif');
+        const parca = [];
+        if (son.sat !== null && son.sat !== undefined) parca.push(`uydu ${son.sat}`);
+        if (son.hdop !== null && son.hdop !== undefined) parca.push(`HDOP ${(+son.hdop).toFixed(1)}`);
+        durumEl.textContent = parca.length ? parca.join(' • ') : 'GPS kaliteli';
+      } else {
+        hizEl.textContent = '—';
+        hizEl.classList.add('zayif');
+        if (!son) durumEl.textContent = 'GPS bekleniyor';
+        else if (son.fix === 1 || son.fix === true) {
+          const parca = ['GPS zayıf'];
+          if (son.sat !== null && son.sat !== undefined) parca.push(`uydu ${son.sat}`);
+          if (son.hdop !== null && son.hdop !== undefined) parca.push(`HDOP ${(+son.hdop).toFixed(1)}`);
+          durumEl.textContent = parca.join(' • ');
+        } else durumEl.textContent = 'GPS fix yok';
+      }
+
+      // MOTOR
+      const ect = sonEct();
+      $('motorDeger').textContent = ect === null ? '—' : Math.round(ect).toString();
+      const isi = isiHesap();
+      dengeOkuGuncelle(ect === null ? null : isi.denge);
+      const dengeEl = $('motorDenge');
+      dengeEl.textContent = ect === null ? '▸ denge —' : `▸ denge ${Math.round(isi.denge)}°`;
+      dengeEl.style.color = ect === null ? 'var(--dim)' : 'var(--red-soft)';
+
+      // YATIŞ
+      const yEl = $('yatisDeger'), yonEl = $('yatisYon'), ilerleme = $('yatisIlerleme');
+      if (!yatisGecerli || yatis === null) {
+        yEl.textContent = '—'; yonEl.textContent = 'DİK'; yonEl.className = 'ov k-birim';
+        ilerleme.setAttribute('opacity', 0);
+      } else {
+        yEl.textContent = `${Math.abs(yatis).toFixed(0)}°`;
+        if (Math.abs(yatis) < 1) { yonEl.textContent = 'DİK'; yonEl.className = 'ov k-birim'; }
+        else if (yatis > 0) { yonEl.textContent = 'SAĞ'; yonEl.className = 'ov k-birim sag'; }
+        else { yonEl.textContent = 'SOL'; yonEl.className = 'ov k-birim sol'; }
+        if (Math.abs(yatis) > 0.5) {
+          const a = yatisAci(yatis);
+          ilerleme.setAttribute('d', yatis >= 0 ? yay(KUTUP.r, 270, a) : yay(KUTUP.r, a, 270));
+          ilerleme.setAttribute('stroke', yatis >= 0 ? '#9AE6FF' : '#FF5A5F');
+          ilerleme.setAttribute('opacity', 0.9);
+        } else ilerleme.setAttribute('opacity', 0);
+      }
+    }
+
+    function kartlariCiz(linkVar) {
+      const hiz = sonHiz();
+      const kmh = hiz !== null ? hiz : 0;
+      const v = kmh / 3.6;
+      const tepki = v * TEPKI_S;
+      const frenM = (v * v) / (2 * MU * G);
+      const toplam = tepki + frenM;
+      $('frenDeger').textContent = hiz !== null && hiz > 0 ? toplam.toFixed(0) : '0';
+      $('frenAlt').textContent = `Tepki ${tepki.toFixed(1)} + fren ${frenM.toFixed(1)} m`;
+      $('frenAlt2').textContent = `μ ${MU.toFixed(2)} • ${kmh.toFixed(0)} km/h`;
+
+      const ect = sonEct();
+      const h = saglikHesap(ect, linkVar);
+      const hEl = $('saglikDeger');
+      hEl.textContent = son ? h.toFixed(0) : '—';
+      hEl.style.color = !son ? 'var(--muted)' : (h >= 80 ? 'var(--green)' : (h >= 50 ? 'var(--text)' : 'var(--red-soft)'));
+      $('saglikAlt').textContent = `Sert fren ${sertFren} • Titreşim ${vib === null ? '—' : vib.toFixed(2)} g`;
+      const cubuk = $('saglikCubuk');
+      cubuk.style.width = son ? `${h.toFixed(0)}%` : '0%';
+      cubuk.style.background = h >= 80 ? 'var(--green)' : (h >= 50 ? 'var(--amber)' : 'var(--red)');
+      $('saglikAlt2').textContent = !son ? 'Veri yok' : (linkVar ? 'Bağlantı iyi' : 'Bağlantı zayıf');
+
+      const isi = isiHesap();
+      if (ect === null) {
+        $('isiDeger').textContent = '—';
+        $('isiAlt').textContent = 'Sıcaklık bekleniyor';
+        $('isiAlt2').textContent = 'Denge tahmini —';
+      } else {
+        $('isiDeger').textContent = isi.eta === null ? '—' : (isi.eta / 60).toFixed(1);
+        $('isiAlt').textContent = `Şu an ${ect.toFixed(0)} °C • ${egim >= 0 ? '+' : ''}${egim.toFixed(1)} °C/dk`;
+        $('isiAlt2').textContent = `Denge tahmini ${isi.denge.toFixed(0)} °C`;
+      }
+    }
+
+    const kanvas = $('grafik');
+    function grafigiCiz() {
+      const ctx = kanvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const wCss = kanvas.clientWidth || 340, hCss = kanvas.clientHeight || 168;
+      const bw = Math.round(wCss * dpr), bh = Math.round(hCss * dpr);
+      if (kanvas.width !== bw || kanvas.height !== bh) { kanvas.width = bw; kanvas.height = bh; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, wCss, hCss);
+      const sol = 25, sag = 31, ust = 9, alt = 19;
+      const x0 = sol, y0 = ust, gw = Math.max(10, wCss - sol - sag), gh = Math.max(10, hCss - ust - alt);
+      const yAlt = y0 + gh;
+      const sonT = sonZamanMs || Date.now();
+      const veriVar = grafikNokta.length > 0;
+      let kapsam = PENCERE_MS;
+      if (veriVar) {
+        const ilk = grafikNokta[0].t;
+        kapsam = Math.min(PENCERE_MS, Math.max(15000, sonT - ilk + 1000));
+      }
+      const basT = sonT - kapsam;
+      const pencere = grafikNokta.filter((p) => p.t >= basT && p.t <= sonT + 500);
+      const x = (t) => x0 + kirp((t - basT) / kapsam, 0, 1) * gw;
+      const yHiz = (v) => yAlt - kirp(v, 0, 100) / 100 * gh;
+      const ySic = (v) => yAlt - kirp((v - 40) / 90, 0, 1) * gh;
+
+      // ızgara
+      ctx.lineWidth = 1;
+      for (const f of [0, 0.5, 1]) {
+        const yy = Math.round(y0 + gh * f) + 0.5;
+        ctx.strokeStyle = f === 0 ? '#303030' : '#222222';
+        ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + gw, yy); ctx.stroke();
+      }
+      ctx.strokeStyle = '#1E1E1E';
+      ctx.setLineDash([2, 3]);
+      const xm = Math.round(x0 + gw / 2) + 0.5;
+      ctx.beginPath(); ctx.moveTo(xm, y0); ctx.lineTo(xm, yAlt); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // eksen yazıları
+      ctx.font = '8.5px Consolas, monospace';
+      ctx.fillStyle = 'rgba(224, 20, 30, 0.85)';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      [['100', 0], ['50', 0.5], ['0', 1]].forEach(([s, f]) => ctx.fillText(s, x0 - 5, y0 + gh * f));
+      ctx.fillStyle = 'rgba(154, 230, 255, 0.85)';
+      ctx.textAlign = 'left';
+      [['130', 0], ['85', 0.5], ['40', 1]].forEach(([s, f]) => ctx.fillText(s, x0 + gw + 8, y0 + gh * f));
+      ctx.fillStyle = '#6E6E6E'; ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left'; ctx.fillText(`-${Math.round(kapsam / 1000)} sn`, x0, hCss - 4);
+      ctx.textAlign = 'center'; ctx.fillText(`-${Math.round(kapsam / 2000)} sn`, x0 + gw / 2, hCss - 4);
+      ctx.textAlign = 'right'; ctx.fillText('şimdi', x0 + gw, hCss - 4);
+
+      // seriler (null değerlerde çizgi kopar)
+      function seri(alan, renk, yFn) {
+        let varMi = false, sonNokta = null, oncekiT = null, cizimde = false;
+        ctx.strokeStyle = renk; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (const p of pencere) {
+          const v = p[alan];
+          if (v === null || v === undefined) { cizimde = false; oncekiT = null; continue; }
+          if (oncekiT !== null && p.t - oncekiT > 6000) cizimde = false;
+          const px = x(p.t), py = yFn(v);
+          if (!cizimde) { ctx.moveTo(px, py); cizimde = true; } else ctx.lineTo(px, py);
+          oncekiT = p.t; varMi = true; sonNokta = p;
+        }
+        if (varMi) ctx.stroke();
+        return sonNokta;
+      }
+      const sh = seri('spd', '#E0141E', yHiz);
+      const se = seri('ect', '#9AE6FF', ySic);
+      for (const [n, alan, renk, yFn] of [[sh, 'spd', '#E0141E', yHiz], [se, 'ect', '#9AE6FF', ySic]]) {
+        if (!n) continue;
+        const px = x(n.t), py = yFn(n[alan]);
+        ctx.fillStyle = renk + '30';
+        ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = renk;
+        ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+      $('grafikAlt').textContent = veriVar
+        ? `son ${Math.round(kapsam / 1000)} saniye • ${pencere.length} örnek`
+        : 'veri bekleniyor';
+    }
+
+    function korelasyonlariCiz() {
+      const sonuc = korelasyonlarHesap();
+      const kap = $('korelasyonlar');
+      kap.textContent = '';
+      let nMax = 0;
+      for (const s of sonuc) {
+        if (s.n > nMax) nMax = s.n;
+        const satir = document.createElement('div'); satir.className = 'kor-satir';
+        const et = document.createElement('span'); et.className = 'kor-etiket'; et.textContent = s.etiket;
+        const bar = document.createElement('div'); bar.className = 'kor-bar';
+        const dolgu = document.createElement('i');
+        const deger = document.createElement('span'); deger.className = 'kor-deger';
+        if (s.r === null) {
+          deger.textContent = s.n >= MIN_ORNEK ? '—' : `${s.n}/${MIN_ORNEK}`;
+        } else {
+          deger.textContent = `${s.r >= 0 ? '+' : ''}${s.r.toFixed(2)}`;
+          deger.classList.add('var');
+          const oran = Math.abs(s.r) * 50;
+          dolgu.style.width = `${oran}%`;
+          if (s.r >= 0) dolgu.style.left = '50%';
+          else { dolgu.style.left = `${50 - oran}%`; dolgu.classList.add('neg'); }
+        }
+        bar.appendChild(dolgu);
+        satir.appendChild(et); satir.appendChild(bar); satir.appendChild(deger);
+        kap.appendChild(satir);
+      }
+      $('korAlt').textContent = `son 5 dk • 1 Hz • n=${nMax} • Pearson r`;
+    }
+
+    function uyarilariCiz() {
+      const aktif = aktifUyarilar();
+      const aktifKodlar = new Set(aktif.map((u) => u.kod));
+      const simdi = Date.now();
+      const yasYaz = (t) => {
+        const sn = Math.max(0, Math.floor((simdi - t) / 1000));
+        if (sn < 5) return 'şimdi';
+        if (sn < 90) return `${sn} sn`;
+        return `${Math.floor(sn / 60)} dk`;
+      };
+      const liste = aktif.map((u) => ({ ...u, yas: yasYaz(u.t) }));
+      for (const u of uyariGecmisi) {
+        if (liste.length >= 6) break;
+        if (aktifKodlar.has(u.kod)) continue;
+        liste.push({ ...u, yas: yasYaz(u.t) });
+      }
+      $('uyariSayi').textContent = String(aktif.length);
+      const kap = $('uyarilar');
+      kap.textContent = '';
+      if (!liste.length) {
+        const bos = document.createElement('div'); bos.className = 'uyari-bos';
+        bos.textContent = son ? 'Aktif uyarı yok' : 'Veri bekleniyor…';
+        kap.appendChild(bos);
+        return;
+      }
+      for (const u of liste) {
+        const satir = document.createElement('div'); satir.className = `uyari-satir ${u.seviye}`;
+        const nk = document.createElement('span'); nk.className = 'uyari-nokta';
+        const mt = document.createElement('span'); mt.className = 'uyari-metin'; mt.textContent = u.metin;
+        const ys = document.createElement('span'); ys.className = 'uyari-yas'; ys.textContent = u.yas;
+        satir.append(nk, mt, ys);
+        kap.appendChild(satir);
+      }
+    }
+
+    function ozetiCiz() {
+      $('ozetMesafe').textContent = `${(toplamMesafeM / 1000).toFixed(2)} km`;
+      $('ozetMaks').textContent = `${maksHiz.toFixed(0)} km/h`;
+      const ort = hareketSn > 0.1 ? (toplamMesafeM / hareketSn) * 3.6 : 0;
+      $('ozetOrt').textContent = `${ort.toFixed(0)} km/h`;
+      $('ozetSert').textContent = String(sertFren);
+      let sure = zamanToplamSn;
+      if (baslangicT && sonZamanMs > baslangicT) sure = Math.max(sure, (sonZamanMs - baslangicT) / 1000);
+      $('ozetSure').textContent = sureYaz(sure);
+      $('ozetUyari').textContent = sureYaz(asiriIsiSn);
+      $('rotaKm').textContent = `${(toplamMesafeM / 1000).toFixed(2)} km`;
+    }
+
+    function sensorleriCiz() {
+      const k = son;
+      const ayarla = (id, deger, alt, sinif) => {
+        const el = $(id); el.textContent = deger; el.className = sinif || '';
+        if (alt !== undefined) $(id + 'Alt').textContent = alt;
+      };
+      if (!k) {
+        ayarla('sbRtc', '—', 'kaynak: yok', 'c-soluk');
+        ayarla('sbKonum', '—', '—', 'c-soluk');
+        ayarla('sbUtc', '—', '—', 'c-soluk');
+        ayarla('sbJiro', '—', 'MPU çipi —', 'c-soluk');
+        ayarla('sbSd', '—', '—', 'c-soluk');
+        ayarla('sbSensor', '—', 'Supabase Realtime • 1 Hz', 'c-soluk');
+        return;
+      }
+      // RTC
+      const rtc = yerelMetin(k.zaman);
+      const rsrc = { 2: 'GPS eşitli', 1: 'derleme zamanı', 0: 'pil' }[k.rtc_kaynak] || '—';
+      ayarla('sbRtc', rtc || '—', `kaynak: ${rsrc}`, rtc ? 'c-yesil' : 'c-soluk');
+      // GPS konum
+      if (k.lat !== null && k.lat !== undefined && k.lon !== null && k.lon !== undefined) {
+        const kal = k.gkal === 1;
+        let alt = k.hdop !== null && k.hdop !== undefined ? `HDOP ${(+k.hdop).toFixed(1)}` : '—';
+        if (!kal) alt += ' • GPS zayıf';
+        ayarla('sbKonum', `${(+k.lat).toFixed(5)}, ${(+k.lon).toFixed(5)}`, alt, kal ? '' : 'c-soluk');
+      } else ayarla('sbKonum', '—', '—', 'c-soluk');
+      // GPS UTC & uydu
+      const utc = utcMetin(k.utc);
+      const parca = [];
+      if (k.sat !== null && k.sat !== undefined) parca.push(`uydu ${k.sat}`);
+      if (k.hdop !== null && k.hdop !== undefined) parca.push(`HDOP ${(+k.hdop).toFixed(1)}`);
+      parca.push(k.fix === 1 ? 'fix var' : (k.fix === 0 ? 'fix yok' : 'fix —'));
+      ayarla('sbUtc', utc || '—', parca.join(' • '), utc ? '' : 'c-soluk');
+      // Jiroskop & MPU
+      if (k.gx !== null && k.gx !== undefined && k.gy !== null && k.gy !== undefined && k.gz !== null && k.gz !== undefined) {
+        const mt = k.mt !== null && k.mt !== undefined ? `MPU çipi ${(+k.mt).toFixed(1)} °C` : 'MPU çipi —';
+        ayarla('sbJiro', `x ${(+k.gx).toFixed(1)} y ${(+k.gy).toFixed(1)} z ${(+k.gz).toFixed(1)} °/s`, mt, '');
+      } else ayarla('sbJiro', '—', 'MPU çipi —', 'c-soluk');
+      // SD kara kutu (bulut karşılığı)
+      ayarla('sbSd', 'BULUT • 1 Hz', kayitDosyasi ? `SD dosya: ${kayitDosyasi}` : 'SD dosya adı —', 'c-yesil');
+      // Sensörler
+      const mpu = k.ax !== null && k.ax !== undefined;
+      const ds = k.ect !== null && k.ect !== undefined;
+      const gpsOk = k.fix === 1;
+      ayarla('sbSensor',
+        `MPU ${marka(mpu)}  RTC ${marka(!!rtc)}  DS18B20 ${marka(ds)}\nGPS ${marka(gpsOk)}  SD ${marka(null)}`,
+        'Supabase Realtime • 1 Hz', '');
+    }
+
+    function pildYaz(el, sinif, metin) {
+      el.className = `pild ${sinif}`;
+      el.textContent = '';
+      el.appendChild(document.createElement('i'));
+      el.appendChild(document.createTextNode(metin));
+    }
+    function ustCiz(subscribed) {
+      const dp = $('durumPill'), gp = $('gpsPill');
+      const taze = !!son && Date.now() - veriAlimMs <= 8000;
+      if (!son) pildYaz(dp, 'sari', subscribed ? 'VERİ YOK' : 'BAĞLANIYOR');
+      else if (subscribed && taze) pildYaz(dp, 'yesil', 'CANLI');
+      else if (subscribed) pildYaz(dp, 'sari', 'VERİ BEKLİYOR');
+      else if (kanalDurum === 'CHANNEL_ERROR' || kanalDurum === 'TIMED_OUT' || kanalDurum === 'CLOSED') {
+        pildYaz(dp, 'kirmizi', 'BAĞLANTI HATASI');
+      } else pildYaz(dp, 'sari', 'BAĞLANIYOR');
+
+      if (!son) pildYaz(gp, 'notr', 'GPS —');
+      else if (son.fix === 1) {
+        const sat = son.sat !== null && son.sat !== undefined ? son.sat : '—';
+        pildYaz(gp, son.gkal === 1 ? 'yesil' : 'sari', `GPS ${sat}`);
+      } else if (son.fix === 0) pildYaz(gp, 'sari', 'GPS YOK');
+      else pildYaz(gp, 'notr', 'GPS —');
+
+      const saat = yerelMetin(son ? son.zaman : null);
+      $('kayitSatir').textContent = saat
+        ? `${saat}${kayitDosyasi ? ' • ' + kayitDosyasi : ''}`
+        : 'TELEMETRİ & ANALİZ PANELİ • 124 cc';
+    }
+
+    function arayuzGuncelle() {
+      const subscribed = kanalDurum === 'SUBSCRIBED';
+      const taze = !!son && Date.now() - veriAlimMs <= 8000;
+      ustCiz(subscribed);
+      kadranlariCiz();
+      kartlariCiz(subscribed && taze);
+      korelasyonlariCiz();
+      uyarilariCiz();
+      ozetiCiz();
+      sensorleriCiz();
+      grafigiCiz();
+    }
+    // ---------- Supabase: oturum, geçmiş, canlı
+    let basladi = false;
+
+    async function surusSec(surusId, ilkKare) {
+      durumSifirla();
+      aktifSurus = surusId;
+      try {
+        const [sres, ores] = await Promise.all([
+          sb.from('surusler').select('id,kayit_dosyasi,baslangic').eq('id', surusId).maybeSingle(),
+          sb.from('olcumler').select('*').eq('surus_id', surusId)
+            .order('seq', { ascending: false }).limit(ORNEK_MAX),
+        ]);
+        if (sres && sres.data) {
+          kayitDosyasi = sres.data.kayit_dosyasi || null;
+          const bt = Date.parse(sres.data.baslangic || '');
+          baslangicT = isNaN(bt) ? null : bt;
+        }
+        if (ores && ores.error) throw ores.error;
+        const satirlar = (ores && ores.data ? ores.data : []).slice().reverse();
+        for (const k of satirlar) isle(k);
+      } catch (e) {
+        console.warn('Geçmiş yüklenemedi:', e && e.message ? e.message : e);
+      }
+      if (ilkKare && ilkKare.surus_id === aktifSurus) isle(ilkKare);
+      arayuzGuncelle();
+    }
+
+    async function veriYukle(ilkKare) {
+      try {
+        const { data, error } = await sb.from('olcumler').select('*')
+          .order('zaman', { ascending: false }).limit(1);
+        if (error) throw error;
+        if (data && data[0]) {
+          await surusSec(data[0].surus_id, ilkKare);
+          return;
+        }
+      } catch (e) {
+        console.warn('İlk veri alınamadı:', e && e.message ? e.message : e);
+      }
+      if (ilkKare) await surusSec(ilkKare.surus_id, ilkKare);
+      else arayuzGuncelle();
+    }
+
+    async function canliKare(k) {
+      if (!k) return;
+      if (!aktifSurus) { await surusSec(k.surus_id, k); return; }
+      if (k.surus_id && k.surus_id !== aktifSurus) { await surusSec(k.surus_id, k); return; }
+      if (isle(k)) arayuzGuncelle();
+    }
+
+    let kuyrukCalisiyor = false;
+    const kareKuyrugu = [];
+    function kuyrukEkle(k) {
+      kareKuyrugu.push(k);
+      if (kuyrukCalisiyor) return;
+      kuyrukCalisiyor = true;
+      (async () => {
+        while (kareKuyrugu.length) {
+          const kk = kareKuyrugu.shift();
+          try { await canliKare(kk); } catch (e) { console.warn(e); }
+        }
+        kuyrukCalisiyor = false;
+      })();
     }
 
     function canliBaslat() {
-      kanal = sb.channel("olcumler-canli")
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "olcumler" },
-          (p) => kareGoster(p.new))
-        .subscribe((durum) => { $("durum").textContent = durum === "SUBSCRIBED" ? "canlı" : durum; });
+      if (kanal) { try { sb.removeChannel(kanal); } catch (e) { /* yok */ } kanal = null; }
+      kanalDurum = 'BAĞLANIYOR';
+      canliAktif = true;
+      kanal = sb.channel('olcumler-canli')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'olcumler' },
+          (p) => { if (p && p.new) kuyrukEkle(p.new); })
+        .subscribe((durum) => {
+          kanalDurum = durum;
+          arayuzGuncelle();
+        });
     }
 
-    async function oturumAc(oturum) {
-      $("giris").classList.add("gizli");
-      $("uygulama").classList.remove("gizli");
-      map();
+    function kurulumGoster() {
+      $('giris').classList.remove('gizli');
+      $('uygulama').classList.add('gizli');
+    }
+    function girisHata(metin) { $('hata').textContent = metin || ''; }
+
+    async function oturumAc() {
+      $('giris').classList.add('gizli');
+      $('uygulama').classList.remove('gizli');
+      haritaKur();
+      requestAnimationFrame(() => { if (harita) harita.invalidateSize(); });
+      arayuzGuncelle();
       await veriYukle();
       canliBaslat();
+      if (!basladi) {
+        basladi = true;
+        setInterval(() => { arayuzGuncelle(); }, 1000);
+        window.addEventListener('resize', () => {
+          grafigiCiz();
+          if (harita) harita.invalidateSize();
+        });
+      }
     }
 
-    $("girisBtn").onclick = async () => {
-      const { data, error } = await sb.auth.signInWithPassword({
-        email: $("eposta").value, password: $("sifre").value,
-      });
-      if (error) $("hata").textContent = "Giriş başarısız: " + error.message;
-      else oturumAc(data.session);
-    };
-    $("cikisBtn").onclick = async () => {
-      if (kanal) sb.removeChannel(kanal);
-      await sb.auth.signOut();
+    $('girisBtn').addEventListener('click', async () => {
+      const eposta = $('eposta').value.trim(), sifre = $('sifre').value;
+      if (!eposta || !sifre) { girisHata('E-posta ve şifre gerekli.'); return; }
+      const btn = $('girisBtn');
+      btn.disabled = true; girisHata('');
+      try {
+        const { error } = await sb.auth.signInWithPassword({ email: eposta, password: sifre });
+        if (error) { girisHata('Giriş başarısız: ' + error.message); btn.disabled = false; return; }
+        await oturumAc();
+      } catch (e) {
+        girisHata('Giriş başarısız: ' + (e && e.message ? e.message : e));
+      }
+      btn.disabled = false;
+    });
+    $('sifre').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('girisBtn').click(); });
+    $('cikisBtn').addEventListener('click', async () => {
+      canliAktif = false;
+      if (kanal) { try { await sb.removeChannel(kanal); } catch (e) { /* yok */ } kanal = null; }
+      kanalDurum = 'YOK';
+      try { await sb.auth.signOut(); } catch (e) { /* yok */ }
       location.reload();
-    };
+    });
+
+    motorKadranKur();
+    yatisKadranKur();
+    grafigiCiz();
 
     sb.auth.getSession().then(({ data }) => {
-      if (data.session) oturumAc(data.session);
-      else $("giris").classList.remove("gizli");
-    });
+      if (data && data.session) oturumAc();
+      else kurulumGoster();
+    }).catch(() => kurulumGoster());
   </script>
 </body>
 </html>
