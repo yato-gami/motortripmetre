@@ -45,6 +45,7 @@
     /* Uygulama */
     #uygulama { max-width: 480px; margin: 0 auto; padding: 8px 10px calc(16px + env(safe-area-inset-bottom));
       display: flex; flex-direction: column; gap: 8px; }
+    .sag-alan { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .ust { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
     .baslik { font-family: var(--rakam); font-size: 16px; font-weight: 700; letter-spacing: .6px; line-height: 1.1; }
     .altyazi { font-size: 8.6px; letter-spacing: .45px; color: var(--dim); margin-top: 2px;
@@ -194,9 +195,113 @@
     .sb-hucre b.c-buz { color: var(--cyan); }
     #sbSensor { white-space: pre-line; }
     .footer { font-size: 7.6px; color: var(--dim); text-align: center; line-height: 1.45; padding: 2px 4px 0; }
-    @media (min-width: 560px) {
+    @media (min-width: 560px) and (max-width: 899px) {
       body { padding-top: 12px; }
       #uygulama { max-width: 500px; }
+    }
+
+    /* ---------- masaüstü (PC) düzeni: solda göstergeler, sağda kartlar + yan yana grafik & kare harita */
+    @media (min-width: 900px) {
+      body { padding-top: 0; }
+      #uygulama {
+        max-width: 1520px; margin: 0 auto; padding: 12px 18px 12px;
+        display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto; gap: 10px 12px; align-items: stretch;
+      }
+      .ust { grid-column: 1 / -1; padding: 2px 2px 0; }
+      .baslik { font-size: 20px; letter-spacing: .8px; }
+      .altyazi { font-size: 10px; letter-spacing: .5px; max-width: 460px; }
+      .pild { font-size: 9.5px; padding: 4px 10px; gap: 5px; }
+      .pild i { width: 6px; height: 6px; }
+      .ust-sag { gap: 6px; }
+      .cikis { width: 30px; height: 30px; font-size: 15px; }
+      .footer { grid-column: 1 / -1; font-size: 9px; padding-top: 0; }
+
+      /* sol sütun: büyük hız kartı + motor / yatış kadranları */
+      .kahraman {
+        grid-column: 1; grid-row: 2; display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(220px, 1fr) auto; gap: 10px; min-width: 0;
+        align-items: stretch;
+      }
+      .kahraman .hiz-orta {
+        grid-column: 1 / -1; grid-row: 1; background: var(--panel); border: 1px solid var(--border);
+        border-radius: 12px; padding: 16px 10px;
+      }
+      .kahraman > .kadran:first-child { grid-column: 1; grid-row: 2; }
+      .kahraman > .kadran:last-child { grid-column: 2; grid-row: 2; }
+      .hiz-deger { font-size: clamp(92px, 10.5vw, 156px); height: auto; line-height: .92; letter-spacing: -3px; }
+      .hiz-deger.zayif { font-size: clamp(60px, 7vw, 96px); letter-spacing: 0; }
+      .hiz-birim { font-size: 11px; letter-spacing: 4px; margin-top: 12px; }
+      .hiz-durum { font-size: 11px; margin-top: 12px; min-height: 30px; }
+      .k-ad { font-size: 9px; letter-spacing: 1.4px; }
+      .k-deger { font-size: 33px; }
+      .k-birim { font-size: 9px; }
+      .k-alt { font-size: 9px; }
+
+      /* sağ alan: üç kart / grafik + kare harita / korelasyon + uyarılar / özet / sensörler */
+      .sag-alan {
+        grid-column: 2; grid-row: 2; display: grid; min-width: 0;
+        grid-template-columns: minmax(0, 1fr) minmax(210px, 264px);
+        grid-template-areas:
+          "uclu uclu"
+          "grafik harita"
+          "korelasyon uyarilar"
+          "ozet ozet"
+          "sensorbant sensorbant";
+        gap: 10px 12px; align-content: start;
+      }
+      .uclu { grid-area: uclu; gap: 10px; }
+      .mini { padding: 12px 12px 11px 14px; }
+      .mini h3 { font-size: 9.5px; letter-spacing: .7px; }
+      .mini-deger { margin-top: 5px; gap: 5px; }
+      .mini-deger b { font-size: clamp(24px, 2.1vw, 32px); }
+      .mini-deger span { font-size: 10px; }
+      .mini-alt { font-size: 10px; margin-top: 6px; }
+      .mini-alt.soluk { font-size: 9.5px; margin-top: 3px; }
+      .mini .cubuk { height: 4px; margin-top: 6px; }
+
+      .harita-kart { grid-area: harita; height: auto; width: 100%; aspect-ratio: 1 / 1; align-self: start; }
+      .harita-rozet { font-size: 10px; padding: 5px 9px; }
+      .harita-not { font-size: 8.5px; }
+      .grafik-kart { grid-area: grafik; display: flex; flex-direction: column; min-width: 0; padding: 12px 10px 8px 14px; }
+      .kart h3 { font-size: 10px; letter-spacing: 1px; }
+      .kucuk { font-size: 9.5px; }
+      .lejant { font-size: 9px; gap: 6px; }
+      #grafik { flex: 1 1 0; height: 0; min-height: 170px; margin-top: 4px; }
+
+      .korelasyon-kart { grid-area: korelasyon; }
+      .uyari-kart { grid-area: uyarilar; }
+      .kor-satir { grid-template-columns: 128px minmax(0, 1fr) 46px; font-size: 10.5px; margin-top: 9px; gap: 9px; }
+      .kor-bar { height: 6px; }
+      .kor-deger { font-size: 10px; }
+      .uyari-satir { font-size: 11px; margin-top: 9px; gap: 8px; }
+      .uyari-bos { font-size: 10.5px; margin-top: 10px; }
+      .uyari-yas { font-size: 9px; }
+      .rozet-sayi { min-width: 20px; height: 20px; font-size: 9.5px; }
+
+      .ozet { grid-area: ozet; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .ozet-hucre { padding: 9px 4px 10px; border-bottom: none; border-right: 1px solid rgba(43, 43, 43, .7); }
+      .ozet-hucre:nth-child(3n) { border-right: 1px solid rgba(43, 43, 43, .7); }
+      .ozet-hucre:nth-child(6n) { border-right: none; }
+      .ozet-hucre span { font-size: 8.5px; letter-spacing: .9px; }
+      .ozet-hucre b { font-size: 20px; margin-top: 4px; }
+
+      .sensorbant { grid-area: sensorbant; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .sb-hucre { padding: 9px 11px; border-right: 1px solid rgba(43, 43, 43, .7); border-bottom: none; }
+      .sb-hucre:nth-child(2n) { border-right: 1px solid rgba(43, 43, 43, .7); }
+      .sb-hucre:nth-child(6n) { border-right: none; }
+      .sb-hucre span { font-size: 8px; letter-spacing: .9px; }
+      .sb-hucre b { font-size: 10.5px; margin-top: 4px; }
+      .sb-hucre i { font-size: 9px; }
+    }
+    @media (min-width: 900px) and (max-width: 1180px) {
+      .sag-alan { grid-template-columns: minmax(0, 1fr) minmax(180px, 210px); }
+      .sensorbant { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .sb-hucre { border-bottom: 1px solid rgba(43, 43, 43, .7); }
+      .sb-hucre:nth-child(2n) { border-right: 1px solid rgba(43, 43, 43, .7); }
+      .sb-hucre:nth-child(3n) { border-right: none; }
+      .sb-hucre:nth-child(n+4) { border-bottom: none; }
     }
   </style>
 </head>
@@ -247,6 +352,7 @@
       </div>
     </section>
 
+    <div class="sag-alan">
     <!-- Harita -->
     <section class="kart harita-kart" aria-label="Rota haritası">
       <div id="harita"></div>
@@ -287,14 +393,14 @@
     </article>
 
     <!-- Korelasyonlar -->
-    <article class="kart">
+    <article class="kart korelasyon-kart">
       <h3>KORELASYONLAR</h3>
       <span class="kucuk" id="korAlt">son 5 dk • 1 Hz • n=0 • Pearson r</span>
       <div id="korelasyonlar"></div>
     </article>
 
     <!-- Uyarılar -->
-    <article class="kart">
+    <article class="kart uyari-kart">
       <div class="uyari-ust"><h3>UYARILAR</h3><span class="rozet-sayi" id="uyariSayi">0</span></div>
       <div id="uyarilar"><div class="uyari-bos">Veri bekleniyor…</div></div>
     </article>
@@ -318,6 +424,7 @@
       <div class="sb-hucre"><span>SD KARA KUTU</span><b id="sbSd" class="c-soluk">—</b><i id="sbSdAlt">—</i></div>
       <div class="sb-hucre"><span>SENSÖRLER</span><b id="sbSensor" class="c-soluk">—</b><i id="sbSensorAlt">—</i></div>
     </section>
+    </div>
 
     <div class="footer">Prototip: tahmini değerler, güvenlik sistemi yerine geçmez.<br>YukiTelemetri • Supabase canlı panel • 1 Hz</div>
   </div>
