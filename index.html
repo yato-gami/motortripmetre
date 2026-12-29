@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yuki Telemetri</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f1115; color: #e8e8e8; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: #171a21; }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+    .kart { background: #171a21; border-radius: 10px; padding: 12px; }
+    .kart h3 { margin: 0 0 6px; font-size: 13px; color: #8a93a6; font-weight: 600; }
+    .deger { font-size: 34px; font-weight: 700; }
+    .alt { font-size: 12px; color: #8a93a6; }
+    #harita { grid-column: 1 / -1; height: 360px; border-radius: 10px; }
+    #giris { max-width: 320px; margin: 80px auto; background: #171a21; padding: 20px; border-radius: 10px; }
+    #giris input { width: 100%; padding: 8px; margin: 6px 0; box-sizing: border-box; }
+    #giris button, header button { padding: 8px 14px; cursor: pointer; }
+    .gizli { display: none; }
+    #hata { color: #ff6b6b; font-size: 13px; }
+    @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <section id="giris" class="gizli">
+    <h2>Yuki Telemetri</h2>
+    <input id="eposta" type="email" placeholder="E-posta" autocomplete="username">
+    <input id="sifre" type="password" placeholder="Şifre" autocomplete="current-password">
+    <button id="girisBtn">Giriş yap</button>
+    <p id="hata"></p>
+  </section>
+
+  <div id="uygulama" class="gizli">
+    <header>
+      <strong>Yuki Telemetri</strong>
+      <span id="durum" class="alt">bağlanıyor…</span>
+      <button id="cikisBtn">Çıkış</button>
+    </header>
+    <main>
+      <div class="kart">
+        <h3>HIZ (GPS, kaliteli fix)</h3>
+        <div class="deger" id="hiz">—</div>
+        <div class="alt" id="hizNot">GPS bekleniyor</div>
+      </div>
+      <div class="kart">
+        <h3>MOTOR SICAKLIĞI</h3>
+        <div class="deger" id="ect">—</div>
+        <div class="alt">DS18B20</div>
+      </div>
+      <div class="kart">
+        <h3>İVME (araç eksenleri, g)</h3>
+        <div class="alt" id="ivme">—</div>
+        <div class="alt" id="kalNot"></div>
+      </div>
+      <div class="kart">
+        <h3>JİROSKOP (°/s)</h3>
+        <div class="alt" id="jiro">—</div>
+      </div>
+      <div id="harita"></div>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    const cfg = window.YUKI_CONFIG;
+    const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    const $ = (id) => document.getElementById(id);
+    const rota = [];
+    let cizgi = null;
+    let harita = null;
+    let kanal = null;
+
+    const map = () => {
+      if (!harita) {
+        harita = L.map("harita").setView([40.19, 29.96], 14);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap",
+        }).addTo(harita);
+        cizgi = L.polyline([], { color: "#3ddc97", weight: 4 }).addTo(harita);
+      }
+      return harita;
+    };
+
+    function kareGoster(k) {
+      if (k.ax !== undefined) $("ivme").textContent =
+        `x ${k.ax.toFixed(2)}  y ${k.ay.toFixed(2)}  z ${k.az.toFixed(2)}`;
+      if (k.gx !== undefined) $("jiro").textContent =
+        `x ${k.gx.toFixed(1)}  y ${k.gy.toFixed(1)}  z ${k.gz.toFixed(1)}`;
+      if (k.ect !== undefined && k.ect !== null) $("ect").textContent = `${k.ect.toFixed(1)} °C`;
+      $("kalNot").textContent = k.kal ? "kalibrasyon: tamam" : "kalibrasyon: bekliyor";
+      if (k.spd !== undefined && k.gkal === 1) {
+        $("hiz").textContent = `${k.spd.toFixed(0)} km/h`;
+        $("hizNot").textContent = `uydu ${k.sat}, HDOP ${k.hdop ?? "-"}`;
+      } else {
+        $("hiz").textContent = "—";
+        $("hizNot").textContent = k.sat ? `GPS zayıf (uydu ${k.sat})` : "GPS bekleniyor";
+      }
+      if (k.lat !== undefined && k.gkal === 1) {
+        rota.push([k.lat, k.lon]);
+        cizgi.addLatLng([k.lat, k.lon]);
+        map().panTo([k.lat, k.lon]);
+      }
+    }
+
+    async function veriYukle() {
+      const { data, error } = await sb.from("olcumler")
+        .select("*").order("zaman", { ascending: false }).limit(1);
+      if (!error && data && data[0]) kareGoster(data[0]);
+    }
+
+    function canliBaslat() {
+      kanal = sb.channel("olcumler-canli")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "olcumler" },
+          (p) => kareGoster(p.new))
+        .subscribe((durum) => { $("durum").textContent = durum === "SUBSCRIBED" ? "canlı" : durum; });
+    }
+
+    async function oturumAc(oturum) {
+      $("giris").classList.add("gizli");
+      $("uygulama").classList.remove("gizli");
+      map();
+      await veriYukle();
+      canliBaslat();
+    }
+
+    $("girisBtn").onclick = async () => {
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: $("eposta").value, password: $("sifre").value,
+      });
+      if (error) $("hata").textContent = "Giriş başarısız: " + error.message;
+      else oturumAc(data.session);
+    };
+    $("cikisBtn").onclick = async () => {
+      if (kanal) sb.removeChannel(kanal);
+      await sb.auth.signOut();
+      location.reload();
+    };
+
+    sb.auth.getSession().then(({ data }) => {
+      if (data.session) oturumAc(data.session);
+      else $("giris").classList.remove("gizli");
+    });
+  </script>
+</body>
+</html>
