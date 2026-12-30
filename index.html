@@ -417,7 +417,7 @@
 
     <!-- Sensör bandı -->
     <section class="sensorbant" aria-label="Sensör durumu">
-      <div class="sb-hucre"><span>RTC YEREL</span><b id="sbRtc" class="c-soluk">—</b><i id="sbRtcAlt">kaynak: yok</i></div>
+      <div class="sb-hucre"><span>SAAT (YEREL)</span><b id="sbRtc" class="c-soluk">—</b><i id="sbRtcAlt">kaynak: yok</i></div>
       <div class="sb-hucre"><span>GPS KONUM</span><b id="sbKonum" class="c-soluk">—</b><i id="sbKonumAlt">—</i></div>
       <div class="sb-hucre"><span>GPS UTC &amp; UYDU</span><b id="sbUtc" class="c-soluk">—</b><i id="sbUtcAlt">—</i></div>
       <div class="sb-hucre"><span>JİROSKOP &amp; MPU</span><b id="sbJiro" class="c-soluk">—</b><i id="sbJiroAlt">MPU çipi —</i></div>
@@ -1140,7 +1140,7 @@
       }
       // RTC
       const rtc = yerelMetin(k.zaman);
-      const rsrc = { 2: 'GPS eşitli', 1: 'derleme zamanı', 0: 'pil' }[k.rtc_kaynak] || '—';
+      const rsrc = { 3: 'internet', 2: 'GPS', 1: 'derleme zamanı', 0: 'pil' }[k.rtc_kaynak] || '—';
       ayarla('sbRtc', rtc || '—', `kaynak: ${rsrc}`, rtc ? 'c-yesil' : 'c-soluk');
       // GPS konum
       if (k.lat !== null && k.lat !== undefined && k.lon !== null && k.lon !== undefined) {
@@ -1182,7 +1182,8 @@
       const dp = $('durumPill'), gp = $('gpsPill');
       const taze = !!son && Date.now() - veriAlimMs <= 8000;
       if (!son) pildYaz(dp, 'sari', subscribed ? 'VERİ YOK' : 'BAĞLANIYOR');
-      else if (subscribed && taze) pildYaz(dp, 'yesil', 'CANLI');
+      else if (taze && Date.now() - sonZamanMs > 20000) pildYaz(dp, 'sari', 'BEKLEYEN VERİ GELİYOR');
+      else if (taze) pildYaz(dp, 'yesil', 'CANLI');
       else if (subscribed) pildYaz(dp, 'sari', 'VERİ BEKLİYOR');
       else if (kanalDurum === 'CHANNEL_ERROR' || kanalDurum === 'TIMED_OUT' || kanalDurum === 'CLOSED') {
         pildYaz(dp, 'kirmizi', 'BAĞLANTI HATASI');
@@ -1206,7 +1207,7 @@
       const taze = !!son && Date.now() - veriAlimMs <= 8000;
       ustCiz(subscribed);
       kadranlariCiz();
-      kartlariCiz(subscribed && taze);
+      kartlariCiz(taze);
       korelasyonlariCiz();
       uyarilariCiz();
       ozetiCiz();
@@ -1236,17 +1237,25 @@
       } catch (e) {
         console.warn('Geçmiş yüklenemedi:', e && e.message ? e.message : e);
       }
+      // Geçmişten yüklenen kare "canlı" sayılmaz; tazeliği kendi zamanı belirler.
+      veriAlimMs = Math.min(Date.now(), sonZamanMs);
       if (ilkKare && ilkKare.surus_id === aktifSurus) isle(ilkKare);
       arayuzGuncelle();
     }
 
+    // Son sürüş, cihaz saatine değil sunucuya kayıt anına göre bulunur (cihaz saati yanlış olabilir).
+    async function sonSurusId() {
+      const { data, error } = await sb.from('surusler').select('id')
+        .order('olusturma', { ascending: false }).limit(1);
+      if (error) throw error;
+      return data && data[0] ? data[0].id : null;
+    }
+
     async function veriYukle(ilkKare) {
       try {
-        const { data, error } = await sb.from('olcumler').select('*')
-          .order('zaman', { ascending: false }).limit(1);
-        if (error) throw error;
-        if (data && data[0]) {
-          await surusSec(data[0].surus_id, ilkKare);
+        const id = await sonSurusId();
+        if (id) {
+          await surusSec(id, ilkKare);
           return;
         }
       } catch (e) {
@@ -1282,13 +1291,40 @@
       if (kanal) { try { sb.removeChannel(kanal); } catch (e) { /* yok */ } kanal = null; }
       kanalDurum = 'BAĞLANIYOR';
       canliAktif = true;
-      kanal = sb.channel('olcumler-canli')
+      kanalBaslaMs = Date.now();
+      const bu = sb.channel('olcumler-canli')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'olcumler' },
-          (p) => { if (p && p.new) kuyrukEkle(p.new); })
-        .subscribe((durum) => {
-          kanalDurum = durum;
-          arayuzGuncelle();
-        });
+          (p) => { if (p && p.new) kuyrukEkle(p.new); });
+      kanal = bu;
+      bu.subscribe((durum) => {
+        if (kanal !== bu) return;  // kapatılan eski kanalın geç bildirimi
+        kanalDurum = durum;
+        arayuzGuncelle();
+      });
+    }
+
+    // Realtime sustuysa (telefon uyudu, ağ değişti, kanal koptu) eksik kareleri sorguyla tamamlar.
+    let kanalBaslaMs = 0, yoklaniyor = false;
+    async function yokla() {
+      if (!canliAktif || yoklaniyor || document.hidden) return;
+      if (kanalDurum !== 'SUBSCRIBED' && Date.now() - kanalBaslaMs > 15000) canliBaslat();
+      if (Date.now() - veriAlimMs < 4000) return;
+      yoklaniyor = true;
+      try {
+        const id = await sonSurusId();
+        if (!id) return;
+        const ayni = id === aktifSurus && son;
+        let sorgu = sb.from('olcumler').select('*').eq('surus_id', id);
+        sorgu = ayni ? sorgu.gt('seq', son.seq).order('seq', { ascending: true }).limit(ORNEK_MAX)
+          : sorgu.order('seq', { ascending: false }).limit(1);
+        const { data, error } = await sorgu;
+        if (error) throw error;
+        for (const k of data || []) kuyrukEkle(k);
+      } catch (e) {
+        console.warn('Yoklama başarısız:', e && e.message ? e.message : e);
+      } finally {
+        yoklaniyor = false;
+      }
     }
 
     function kurulumGoster() {
@@ -1308,6 +1344,9 @@
       if (!basladi) {
         basladi = true;
         setInterval(() => { arayuzGuncelle(); }, 1000);
+        setInterval(yokla, 5000);
+        document.addEventListener('visibilitychange', yokla);
+        window.addEventListener('online', yokla);
         window.addEventListener('resize', () => {
           grafigiCiz();
           if (harita) harita.invalidateSize();
