@@ -451,8 +451,9 @@
     }
     function yerelMetin(iso) {
       if (!iso) return null;
-      const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-      return m ? `${m[3]}.${m[2]} ${m[4]}:${m[5]}:${m[6]}` : null;
+      // Supabase zamanı UTC döndürür; Türkiye saati sabit UTC+3.
+      const ms = Date.parse(iso);
+      return isNaN(ms) ? null : utcMetin(new Date(ms + 3 * 3600000).toISOString()).slice(0, -1);
     }
     function utcMetin(iso) {
       if (!iso) return null;
@@ -565,12 +566,18 @@
         harita.setView(son, 15);
       }
     }
+    let gecmisYukleniyor = false;
     function haritaNokta(la, lo) {
       if (!haritaHazir) return;
       cizgi.addLatLng([la, lo]);
+      if (gecmisYukleniyor) return;
+      haritaKonum([la, lo]);
+    }
+    function haritaKonum(p) {
+      if (!haritaHazir) return;
       if (!noktaVar) { nokta.addTo(harita); noktaVar = true; }
-      nokta.setLatLng([la, lo]);
-      harita.panTo([la, lo]);
+      nokta.setLatLng(p);
+      harita.panTo(p);
     }
     function haritaSifirla() {
       if (!haritaHazir) return;
@@ -584,6 +591,7 @@
     let ornekler = [];           // 1 Hz örnekler (korelasyon + grafik)
     let grafikNokta = [];        // {t, spd, ect}
     let son = null;
+    let sakinSayisi = 0, vibBaz = null, vibSure = 0, vibYuksek = false, isiYokT = 0;
     let sonZamanMs = 0, oncekiZamanMs = 0, veriAlimMs = 0;
     let vib = null, yatis = null, yatisGecerli = false;
     let sicaklikGecmisi = [];
@@ -598,6 +606,7 @@
       gorulen.clear();
       ornekler = []; grafikNokta = []; son = null;
       sonZamanMs = 0; oncekiZamanMs = 0; veriAlimMs = 0;
+      sakinSayisi = 0; vibBaz = null; vibSure = 0; vibYuksek = false; isiYokT = 0;
       vib = null; yatis = null; yatisGecerli = false;
       sicaklikGecmisi = []; egim = 0; egimSonHesap = 0;
       oncekiKal = null; mesafeOnceki = null; fren = null; sertFren = 0;
@@ -635,6 +644,10 @@
       } else if (ect !== null && ect >= ESIK.sicaklikUyari) {
         liste.push({ kod: 'sicaklik', seviye: 'warning', metin: `Motor sıcaklığı yüksek: ${ect.toFixed(0)} °C`, t: sonZamanMs });
       }
+      if (isiYokT && sonZamanMs - isiYokT > 10000) {
+        liste.push({ kod: 'isi_yok', seviye: 'warning', metin: 'Sıcaklık sensörü okunmuyor — kabloyu kontrol et', t: isiYokT });
+      }
+      if (vibYuksek) liste.push({ kod: 'titresim', seviye: 'warning', metin: `Titreşim normalin üstünde: ${vib.toFixed(2)} g`, t: sonZamanMs });
       if (yatisGecerli && Math.abs(yatis) >= ESIK.yatis) {
         liste.push({ kod: 'yatis', seviye: 'warning', metin: `Aşırı yatış: ${Math.abs(yatis).toFixed(0)}°`, t: sonZamanMs });
       }
@@ -661,35 +674,59 @@
       }
     }
 
+    // ---------- durağanlık: GPS dururken de birkaç km/h ve metrelerce gezinir
+    // Sensör üst üste 3 karede kıpırdamıyorsa araç duruyordur (yolda motor titreşimi hep vardır).
+    function duraganMi(k, spd) {
+      const v = [k.ax, k.ay, k.az, k.gx, k.gy, k.gz];
+      const sakin = spd < 12 && v.every((x) => x !== null && x !== undefined) &&
+        Math.abs(Math.hypot(+k.ax, +k.ay, +k.az) - 1) < 0.03 && Math.hypot(+k.gx, +k.gy, +k.gz) < 1.0;
+      sakinSayisi = sakin ? sakinSayisi + 1 : 0;
+      return sakinSayisi >= 3 || spd < 3;
+    }
+
     // ---------- kare işleme
     function isle(k) {
       if (!k || k.seq === null || k.seq === undefined) return false;
       const anahtar = `${k.surus_id || aktifSurus}:${k.seq}`;
       if (gorulen.has(anahtar)) return false;
-      const tMs = Date.parse(k.zaman);
+      let tMs = Date.parse(k.zaman);
       if (isNaN(tMs)) return false;
+      if (son) {
+        if (k.seq <= son.seq) return false;  // eski kare sonradan gelirse sıra bozulmasın
+        // "zaman" saniyeye yuvarlıdır; kare sırası 0,1 sn'yi verir (fren ivmesi için gerekli).
+        const sirali = sonZamanMs + (k.seq - son.seq) * 100;
+        if (Math.abs(sirali - tMs) < 1500) tMs = sirali;
+      }
       gorulen.add(anahtar);
+      if (k.spd !== null && k.spd !== undefined && duraganMi(k, +k.spd)) k = { ...k, spd: 0 };
 
       const dtHam = oncekiZamanMs ? (tMs - oncekiZamanMs) / 1000 : 0;
       const dt = dtHam > 0 ? kirp(dtHam, 0.02, 5.0) : 0;
 
-      // MPU: yatış açısı ve titreşim
-      const varAx = k.ax !== null && k.ax !== undefined;
-      const varAy = k.ay !== null && k.ay !== undefined;
-      const varAz = k.az !== null && k.az !== undefined;
-      if (varAx && varAy && varAz) {
-        const ax = +k.ax, ay = +k.ay, az = +k.az;
-        const duzlem = Math.hypot(ax, az);
-        if (duzlem >= 0.2) {
-          const ham = Math.atan2(ay, duzlem) * R2D;
-          if (!yatisGecerli || dt === 0) yatis = ham;
-          else yatis += (1 - Math.exp(-dt / 0.35)) * (ham - yatis);
-          yatis = kirp(yatis, -70, 70);
-          yatisGecerli = true;
-        }
-        const hedef = Math.abs(az - 1.0);
+      // MPU: yatış açısı ve titreşim.
+      // Dengeli virajda ivmeölçer yatışı göremez; sin(yatış) = hız × dönüş hızı / g kullanılır.
+      // 8 km/h altında ivmeölçer geçerlidir, 8-20 km/h arasında kademeli geçilir.
+      const dolu = (...v) => v.every((x) => x !== null && x !== undefined && isFinite(x));
+      const hizliMi = (k.gkal === 1 || k.gkal === true) && dolu(k.spd);
+      yatisGecerli = false;
+      if (dolu(k.ax, k.ay, k.az, k.gz) && hizliMi) {
+        const ax = +k.ax, ay = +k.ay, az = +k.az, v = Math.max(0, +k.spd) / 3.6;
+        const viraj = Math.asin(kirp(-v * +k.gz * D2R / G, -0.95, 0.95)) * R2D;
+        const durus = Math.atan2(ay, Math.hypot(ax, az)) * R2D;
+        const w = kirp((v - 2.2) / 3.3, 0, 1);
+        yatis = kirp(w * viraj + (1 - w) * durus, -70, 70);
+        yatisGecerli = true;
+        // Titreşim: yatışın kendi büyüttüğü yerçekimi çıkarılır.
+        const hedef = Math.abs(Math.hypot(ax, ay, az) - (v > 2.2 ? 1 / Math.cos(yatis * D2R) : 1));
         if (vib === null || dt === 0) vib = hedef;
         else vib += (1 - Math.exp(-dt / 2.0)) * (hedef - vib);
+        // Eşik sabit değil: motorun kendi titreşimi ilk 2 dk'lık sürüşte öğrenilir.
+        if (v > 2.2) {
+          vibYuksek = vibSure > 120 && vib > Math.max(ESIK.titresim, 2.5 * vibBaz);
+          vibSure += dt;
+          if (vibBaz === null) vibBaz = vib;
+          else if (!vibYuksek) vibBaz += (1 - Math.exp(-dt / 60)) * (vib - vibBaz);
+        } else vibYuksek = false;
       }
 
       // Motor sıcaklığı + eğim (son 45 sn doğrusal regresyon)
@@ -713,6 +750,8 @@
         }
       }
 
+      if (ect === null) { if (!isiYokT) isiYokT = tMs; } else isiYokT = 0;
+
       // GPS: kalite kapısı (gkal=1) geçmeyen karede hız yoktur
       const kalite = k.gkal === 1 || k.gkal === true;
       const hamHiz = (k.spd === null || k.spd === undefined) ? null : +k.spd;
@@ -725,7 +764,8 @@
         if (oncekiKal) {
           const dtk = (tMs - oncekiKal.t) / 1000;
           if (dtk > 0.2 && dtk <= 5) {
-            const yavaslama = Math.max(0, (oncekiKal.spd - hiz) / 3.6 / dtk);
+            let yavaslama = Math.max(0, (oncekiKal.spd - hiz) / 3.6 / dtk);
+            if (yavaslama > 11) yavaslama = 0;  // 1,1 g üstü lastikle mümkün değil: GPS sıçraması
             if (!fren && oncekiKal.spd > 9.0 && yavaslama > 1.2) {
               fren = { startKmh: oncekiKal.spd, peak: yavaslama, endKmh: hiz, tEnd: tMs };
             } else if (fren) {
@@ -745,21 +785,20 @@
       if (hiz !== null) {
         if (mesafeOnceki) {
           const dtm = (tMs - mesafeOnceki.t) / 1000;
-          if (dtm > 0.2 && dtm <= 10 && lat !== null && lon !== null &&
+          if (dtm > 0.2 && dtm <= 180 && lat !== null && lon !== null &&
               mesafeOnceki.lat !== null && mesafeOnceki.lon !== null) {
             const d = haversine(mesafeOnceki.lat, mesafeOnceki.lon, lat, lon);
-            if (d / dtm <= 55) toplamMesafeM += d;
+            if (hiz > 0 && d / dtm <= 55) toplamMesafeM += d;
           }
         }
-        mesafeOnceki = { t: tMs, lat, lon };
-      } else {
-        mesafeOnceki = null;
-      }
+        // Dururken başlangıç noktası sabit kalır; gezinen konum mesafeye eklenmez.
+        mesafeOnceki = hiz > 0 || !mesafeOnceki ? { t: tMs, lat, lon } : { ...mesafeOnceki, t: tMs };
+      }  // GPS koparsa son iyi nokta tutulur; dönünce arası düz çizgiyle eklenir
 
       // Rota: haritaya yalnız kaliteli GPS noktası
       if (kalite && lat !== null && lon !== null && isFinite(lat) && isFinite(lon)) {
         const onc = rota[rota.length - 1];
-        if (!onc || onc[0] !== lat || onc[1] !== lon) {
+        if (!onc || (hiz > 0 && (onc[0] !== lat || onc[1] !== lon))) {
           rota.push([lat, lon]);
           haritaNokta(lat, lon);
         }
@@ -775,8 +814,8 @@
         if (hiz > maksHiz) maksHiz = hiz;
         if (hiz > ESIK.hiz) uyariEkle('hiz', 'info', `Maksimum hız aşıldı: ${hiz.toFixed(0)} km/h`, tMs);
       }
-      if (vib !== null && vib >= ESIK.titresim) {
-        uyariEkle('titresim', 'warning', `Anormal titreşim: ${vib.toFixed(2)} g`, tMs);
+      if (vibYuksek) {
+        uyariEkle('titresim', 'warning', `Titreşim normalin üstünde: ${vib.toFixed(2)} g`, tMs);
       }
       if (ect !== null) {
         if (ect >= ESIK.sicaklikKritik) {
@@ -796,7 +835,7 @@
         sicaklik: ect !== null && isFinite(ect) ? ect : null,
         titresim: vib,
         yatis: yatisGecerli ? yatis : null,
-        yanal: varAy ? +k.ay : null,
+        yanal: dolu(k.ay) ? +k.ay : null,
         gaz: null, devir: null, fren: null, yavaslama: null,
       });
       if (ornekler.length > ORNEK_MAX) ornekler.shift();
@@ -859,8 +898,9 @@
       let eta = null;
       if (ect !== null) {
         if (ect >= 80) eta = 0;
+        else if (egim <= 0.3) eta = null;  // ısınmıyor: motor kapalı veya dengede
         else if (denge > 80.5) eta = kirp(80 * Math.log((denge - ect) / (denge - 80)), 0, 3600);
-        else if (egim > 0.3) eta = kirp((80 - ect) / (egim / 60), 0, 3600);
+        else eta = kirp((80 - ect) / (egim / 60), 0, 3600);
       }
       return { yuk, denge, eta, ect };
     }
@@ -872,7 +912,7 @@
         else if (ect >= ESIK.sicaklikUyari - 5) h -= 6;
       }
       h -= Math.min(15, sertFren * 5);
-      if (vib !== null && vib > 0.25) h -= 8;
+      if (vibYuksek) h -= 8;
       if (yatisGecerli && Math.abs(yatis) > 35) h -= 5;
       if (!linkVar) h -= 30;
       return kirp(h, 0, 100);
@@ -937,9 +977,9 @@
       const tepki = v * TEPKI_S;
       const frenM = (v * v) / (2 * MU * G);
       const toplam = tepki + frenM;
-      $('frenDeger').textContent = hiz !== null && hiz > 0 ? toplam.toFixed(0) : '0';
-      $('frenAlt').textContent = `Tepki ${tepki.toFixed(1)} + fren ${frenM.toFixed(1)} m`;
-      $('frenAlt2').textContent = `μ ${MU.toFixed(2)} • ${kmh.toFixed(0)} km/h`;
+      $('frenDeger').textContent = hiz !== null ? toplam.toFixed(0) : '—';
+      $('frenAlt').textContent = hiz !== null ? `Tepki ${tepki.toFixed(1)} + fren ${frenM.toFixed(1)} m` : 'Güvenilir hız yok';
+      $('frenAlt2').textContent = hiz !== null ? `μ ${MU.toFixed(2)} • ${kmh.toFixed(0)} km/h` : `μ ${MU.toFixed(2)}`;
 
       const ect = sonEct();
       const h = saglikHesap(ect, linkVar);
@@ -987,7 +1027,7 @@
       const pencere = grafikNokta.filter((p) => p.t >= basT && p.t <= sonT + 500);
       const x = (t) => x0 + kirp((t - basT) / kapsam, 0, 1) * gw;
       const yHiz = (v) => yAlt - kirp(v, 0, 100) / 100 * gh;
-      const ySic = (v) => yAlt - kirp((v - 40) / 90, 0, 1) * gh;
+      const ySic = (v) => yAlt - kirp(v / 130, 0, 1) * gh;
 
       // ızgara
       ctx.lineWidth = 1;
@@ -1009,7 +1049,7 @@
       [['100', 0], ['50', 0.5], ['0', 1]].forEach(([s, f]) => ctx.fillText(s, x0 - 5, y0 + gh * f));
       ctx.fillStyle = 'rgba(154, 230, 255, 0.85)';
       ctx.textAlign = 'left';
-      [['130', 0], ['85', 0.5], ['40', 1]].forEach(([s, f]) => ctx.fillText(s, x0 + gw + 8, y0 + gh * f));
+      [['130', 0], ['65', 0.5], ['0', 1]].forEach(([s, f]) => ctx.fillText(s, x0 + gw + 8, y0 + gh * f));
       ctx.fillStyle = '#6E6E6E'; ctx.textBaseline = 'alphabetic';
       ctx.textAlign = 'left'; ctx.fillText(`-${Math.round(kapsam / 1000)} sn`, x0, hCss - 4);
       ctx.textAlign = 'center'; ctx.fillText(`-${Math.round(kapsam / 2000)} sn`, x0 + gw / 2, hCss - 4);
@@ -1158,7 +1198,7 @@
       ayarla('sbUtc', utc || '—', parca.join(' • '), utc ? '' : 'c-soluk');
       // Jiroskop & MPU
       if (k.gx !== null && k.gx !== undefined && k.gy !== null && k.gy !== undefined && k.gz !== null && k.gz !== undefined) {
-        const mt = k.mt !== null && k.mt !== undefined ? `MPU çipi ${(+k.mt).toFixed(1)} °C` : 'MPU çipi —';
+        const mt = k.mt !== null && k.mt !== undefined ? `kalibrasyon: ${['yok', 'duruş', 'yol ✓', 'yol + yön ✓'][+k.kal] || '—'}` : 'MPU çipi —';
         ayarla('sbJiro', `x ${(+k.gx).toFixed(1)} y ${(+k.gy).toFixed(1)} z ${(+k.gz).toFixed(1)} °/s`, mt, '');
       } else ayarla('sbJiro', '—', 'MPU çipi —', 'c-soluk');
       // SD kara kutu (bulut karşılığı)
@@ -1217,23 +1257,31 @@
     // ---------- Supabase: oturum, geçmiş, canlı
     let basladi = false;
 
+    // Son işlenen kareden sonrasını sırayla alır (sunucu bir istekte en çok 1000 satır verir).
+    const SAYFA = 1000;
+    async function eksikleriAl(surusId) {
+      for (let i = 0; i < 40; i++) {
+        const { data, error } = await sb.from('olcumler').select('*').eq('surus_id', surusId)
+          .gt('seq', son ? son.seq : -1).order('seq', { ascending: true }).limit(SAYFA);
+        if (error) throw error;
+        for (const k of data || []) isle(k);
+        if (!data || data.length < SAYFA) return;
+      }
+    }
+
     async function surusSec(surusId, ilkKare) {
       durumSifirla();
       aktifSurus = surusId;
       try {
-        const [sres, ores] = await Promise.all([
-          sb.from('surusler').select('id,kayit_dosyasi,baslangic').eq('id', surusId).maybeSingle(),
-          sb.from('olcumler').select('*').eq('surus_id', surusId)
-            .order('seq', { ascending: false }).limit(ORNEK_MAX),
-        ]);
-        if (sres && sres.data) {
-          kayitDosyasi = sres.data.kayit_dosyasi || null;
-          const bt = Date.parse(sres.data.baslangic || '');
+        const { data: surus } = await sb.from('surusler').select('id,kayit_dosyasi,baslangic').eq('id', surusId).maybeSingle();
+        if (surus) {
+          kayitDosyasi = surus.kayit_dosyasi || null;
+          const bt = Date.parse(surus.baslangic || '');
           baslangicT = isNaN(bt) ? null : bt;
         }
-        if (ores && ores.error) throw ores.error;
-        const satirlar = (ores && ores.data ? ores.data : []).slice().reverse();
-        for (const k of satirlar) isle(k);
+        gecmisYukleniyor = true;
+        try { await eksikleriAl(surusId); } finally { gecmisYukleniyor = false; }
+        if (rota.length) haritaKonum(rota[rota.length - 1]);
       } catch (e) {
         console.warn('Geçmiş yüklenemedi:', e && e.message ? e.message : e);
       }
@@ -1243,8 +1291,13 @@
       arayuzGuncelle();
     }
 
-    // Son sürüş, cihaz saatine değil sunucuya kayıt anına göre bulunur (cihaz saati yanlış olabilir).
+    // Son sürüş oturum adıyla bulunur (s00012-…): her açılışta artar. Kayıt anına bakılmaz,
+    // çünkü eski oturumların eksikleri sonradan tamamlanabilir.
     async function sonSurusId() {
+      const yeni = await sb.from('surusler').select('id').like('kayit_dosyasi', 's0%')
+        .order('kayit_dosyasi', { ascending: false }).limit(1);
+      if (yeni.error) throw yeni.error;
+      if (yeni.data && yeni.data[0]) return yeni.data[0].id;
       const { data, error } = await sb.from('surusler').select('id')
         .order('olusturma', { ascending: false }).limit(1);
       if (error) throw error;
@@ -1265,11 +1318,21 @@
       else arayuzGuncelle();
     }
 
+    const eskiSurusler = new Set();
     async function canliKare(k) {
       if (!k) return;
-      if (!aktifSurus) { await surusSec(k.surus_id, k); return; }
-      if (k.surus_id && k.surus_id !== aktifSurus) { await surusSec(k.surus_id, k); return; }
-      if (isle(k)) arayuzGuncelle();
+      if (k.surus_id && k.surus_id !== aktifSurus) {
+        if (eskiSurusler.has(k.surus_id)) return;
+        const id = await sonSurusId();
+        if (id !== k.surus_id) { eskiSurusler.add(k.surus_id); return; }  // eski oturum tamamlanıyor
+        await surusSec(k.surus_id, k);
+        return;
+      }
+      // Arada kare kaçtıysa (telefon uyudu) önce boşluğu doldur.
+      if (son && k.seq - son.seq > 25) {
+        try { await eksikleriAl(aktifSurus); } catch (e) { console.warn('Boşluk doldurulamadı:', e && e.message); }
+      }
+      if (isle(k) || son) arayuzGuncelle();
     }
 
     let kuyrukCalisiyor = false;
@@ -1313,13 +1376,16 @@
       try {
         const id = await sonSurusId();
         if (!id) return;
-        const ayni = id === aktifSurus && son;
-        let sorgu = sb.from('olcumler').select('*').eq('surus_id', id);
-        sorgu = ayni ? sorgu.gt('seq', son.seq).order('seq', { ascending: true }).limit(ORNEK_MAX)
-          : sorgu.order('seq', { ascending: false }).limit(1);
-        const { data, error } = await sorgu;
-        if (error) throw error;
-        for (const k of data || []) kuyrukEkle(k);
+        if (id === aktifSurus && son) {
+          const onceki = son.seq;
+          await eksikleriAl(id);
+          if (son.seq !== onceki) arayuzGuncelle();
+        } else {
+          const { data, error } = await sb.from('olcumler').select('*').eq('surus_id', id)
+            .order('seq', { ascending: false }).limit(1);
+          if (error) throw error;
+          for (const k of data || []) kuyrukEkle(k);
+        }
       } catch (e) {
         console.warn('Yoklama başarısız:', e && e.message ? e.message : e);
       } finally {
