@@ -644,6 +644,9 @@
       } else if (ect !== null && ect >= ESIK.sicaklikUyari) {
         liste.push({ kod: 'sicaklik', seviye: 'warning', metin: `Motor sıcaklığı yüksek: ${ect.toFixed(0)} °C`, t: sonZamanMs });
       }
+      if (son && son.sdYok) {
+        liste.push({ kod: 'sd', seviye: 'warning', metin: 'SD karta yazılamıyor — kartı ve GND kablosunu kontrol et', t: sonZamanMs });
+      }
       if (isiYokT && sonZamanMs - isiYokT > 10000) {
         liste.push({ kod: 'isi_yok', seviye: 'warning', metin: 'Sıcaklık sensörü okunmuyor — kabloyu kontrol et', t: isiYokT });
       }
@@ -698,6 +701,9 @@
         if (Math.abs(sirali - tMs) < 1500) tMs = sirali;
       }
       gorulen.add(anahtar);
+      // Cihaz SD'ye yazamıyorsa kal alanına 10 ekler (tabloda SD sütunu yok).
+      const kalHam = k.kal === null || k.kal === undefined ? null : +k.kal;
+      k = { ...k, sdYok: kalHam !== null && kalHam >= 10, kal: kalHam === null ? null : kalHam % 10 };
       if (k.spd !== null && k.spd !== undefined && duraganMi(k, +k.spd)) k = { ...k, spd: 0 };
 
       const dtHam = oncekiZamanMs ? (tMs - oncekiZamanMs) / 1000 : 0;
@@ -914,6 +920,7 @@
       h -= Math.min(15, sertFren * 5);
       if (vibYuksek) h -= 8;
       if (yatisGecerli && Math.abs(yatis) > 35) h -= 5;
+      if (son && son.sdYok) h -= 5;
       if (!linkVar) h -= 30;
       return kirp(h, 0, 100);
     }
@@ -1202,13 +1209,13 @@
         ayarla('sbJiro', `x ${(+k.gx).toFixed(1)} y ${(+k.gy).toFixed(1)} z ${(+k.gz).toFixed(1)} °/s`, mt, '');
       } else ayarla('sbJiro', '—', 'MPU çipi —', 'c-soluk');
       // SD kara kutu (bulut karşılığı)
-      ayarla('sbSd', 'BULUT • 1 Hz', kayitDosyasi ? `SD dosya: ${kayitDosyasi}` : 'SD dosya adı —', 'c-yesil');
+      ayarla('sbSd', k.sdYok ? 'KAYIT YOK' : 'KAYIT AKTİF', kayitDosyasi || '—', k.sdYok ? 'c-kirmizi' : 'c-yesil');
       // Sensörler
       const mpu = k.ax !== null && k.ax !== undefined;
       const ds = k.ect !== null && k.ect !== undefined;
       const gpsOk = k.fix === 1;
       ayarla('sbSensor',
-        `MPU ${marka(mpu)}  RTC ${marka(!!rtc)}  DS18B20 ${marka(ds)}\nGPS ${marka(gpsOk)}  SD ${marka(null)}`,
+        `MPU ${marka(mpu)}  RTC ${marka(!!rtc)}  DS18B20 ${marka(ds)}\nGPS ${marka(gpsOk)}  SD ${marka(!k.sdYok)}`,
         'Supabase Realtime • 1 Hz', '');
     }
 
